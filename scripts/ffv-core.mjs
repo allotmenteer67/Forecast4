@@ -18,7 +18,7 @@ export const FFV_MIN_SAMPLES = 3;
 export const FFV_RATIO_CLAMP = [0.1, 5];
 export const FFV_OFFSET_CLAMP = [-15, 15];
 export const FFV_EMA_ALPHA = 2 / (30 + 1);
-export const RATIO_FORECAST_FLOOR = { rain: 0.2, sunshine: 0.2, wind: 0.5, cloudLow: 1, cloudMid: 1, cloudHigh: 1 };
+export const RATIO_FORECAST_FLOOR = { rain: 0.2, sunshine: 0.2, wind: 0.5, cloudLow: 1, cloudMid: 1, cloudHigh: 1, cloudTotal: 1 };
 
 // Same set as app.js's REAL_DATA_CONDITIONS minus sunshine/pressure/soil/
 // dew point — this module only ever needs to correct the conditions the
@@ -29,7 +29,18 @@ export function isRatioCondition(conditionName) {
 }
 
 export function applyCorrection(mean, ffv, conditionName) {
-  return isRatioCondition(conditionName) ? mean * ffv : mean + ffv;
+  if (!isRatioCondition(conditionName)) return mean + ffv;
+  // Cloud is a percentage: a factor above 1 must not push it past 100.
+  return conditionName.startsWith("cloud") ? Math.min(100, mean * ffv) : mean * ffv;
+}
+
+// Mirrors app.js learntConditionFor (29 Nov 2026): no past low/mid/high
+// cloud forecasts exist to learn from, so each band uses total cloud's
+// correction.
+export function learntConditionFor(conditionName) {
+  return conditionName === "cloudLow" || conditionName === "cloudMid" || conditionName === "cloudHigh"
+    ? "cloudTotal"
+    : conditionName;
 }
 
 function clampRatio(ratio) {
@@ -109,9 +120,10 @@ export function buildFFVStore(historyData, conditionNames, sourceIds) {
 // there isn't enough history yet to trust it — same FFV_MIN_SAMPLES gate
 // app.js's own ffvFor uses.
 export function ffvFor(store, sourceId, conditionName, day) {
-  const entry = store[conditionName]?.[sourceId]?.[day];
+  const learnt = learntConditionFor(conditionName);
+  const entry = store[learnt]?.[sourceId]?.[day];
   if (!entry || entry.count < FFV_MIN_SAMPLES) return null;
-  return isRatioCondition(conditionName) ? entry.emaRatio : entry.emaOffset;
+  return isRatioCondition(learnt) ? entry.emaRatio : entry.emaOffset;
 }
 
 export function median(values) {

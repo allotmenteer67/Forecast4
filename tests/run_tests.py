@@ -799,6 +799,61 @@ def rain_correction_uses_running_totals(browser):
     ctx.close()
 
 @check
+def cloud_shows_blend_and_learns_from_total_cloud(browser):
+    # 29 Nov 2026: the Previous Runs API keeps no past low/mid/high cloud,
+    # so the Cloud cell sat on "Collecting data" for ever, at every place.
+    # Now it shows the blend straight away, and the bands learn their
+    # correction (and 14-day eligibility) from total cloud ("cloudTotal").
+    pg = new_page(browser)
+    pg.goto(f"{BASE}/index.html"); pg.wait_for_timeout(2500)
+    res = pg.evaluate("""() => {
+      localStorage.setItem(HEADLINE_TOGGLES_KEY, JSON.stringify({ cloud: true }));
+      const out = {};
+      // A place with no cloud history at all.
+      state.areaCode = 'ZZ9';
+      const times = [];
+      for (let h = 9; h < 24; h++) times.push(`2026-11-29T${String(h).padStart(2, '0')}:00`);
+      state.hourly.times = times;
+      state.hourly.cloudLowBlend = times.map(() => 90);
+      state.hourly.cloudMidBlend = times.map(() => 20);
+      state.hourly.cloudHighBlend = times.map(() => 10);
+      state.hourly.status = 'ready';
+      state.rollback = 0;
+      renderHeadline();
+      const cells = [...document.querySelectorAll('#headlineGrid .headline-cell')];
+      const cell = cells.find(c => c.querySelector('.headline-label')?.textContent.trim().toUpperCase().startsWith('CLOUD'));
+      out.cellFound = !!cell;
+      out.cellText = cell ? cell.textContent : '';
+      out.cellHasIcon = !!cell?.querySelector('svg');
+      // Learning: forecasters said 50% total cloud, 75% happened, 20 days.
+      const days = {};
+      for (let i = 1; i <= 20; i++) {
+        const date = `2026-10-${String(i).padStart(2, '0')}`;
+        const models = {};
+        realSourceIds().forEach(id => { models[id] = {}; for (let d = 1; d <= 7; d++) models[id][d] = { cloudTotal: 50, cloudLow: null }; });
+        days[date] = { actual: { cloudTotal: 75, cloudLow: 60 }, models };
+      }
+      const store = {}, elig = {};
+      applyHistoryFileToFFV({ areaCode: 'ZZ9', days }, store, elig);
+      saveFFVStore('ZZ9', store); saveEligibilityStore('ZZ9', elig);
+      const src = CONFIG.forecasters.find(f => f.id === 'ecmwf');
+      out.bandsLearnt = 'cloudLow' in store;
+      out.factor = ffvFor(src, 'cloudLow', 1);
+      out.midEligible = isForecasterEligible(src, 'cloudMid');
+      out.capped = applyCorrection(80, out.factor, 'cloudHigh');
+      out.rainUntouched = ffvFor(src, 'rain', 1);
+      return out;
+    }""")
+    expect(res["cellFound"], "Cloud cell not on the front page")
+    expect("Collecting" not in res["cellText"] and res["cellHasIcon"], f"Cloud cell still waiting: {res['cellText']!r}")
+    expect(not res["bandsLearnt"], "bands learnt from their own (blank) history")
+    expect(res["factor"] is not None and abs(res["factor"] - 1.5) < 0.01, f"bands not using total cloud's correction: {res['factor']}")
+    expect(res["midEligible"], "bands not eligible after 20 days of total cloud")
+    expect(res["capped"] == 100, f"corrected cloud went past 100%: {res['capped']}")
+    expect(res["rainUntouched"] is None, f"rain picked up a correction from cloud: {res['rainUntouched']}")
+    expect(not pg.errors, pg.errors)
+
+@check
 def gauge_rain_days_and_actual(browser):
     # 23 Nov 2026: EA gauge readings (GMT, 15-minute) are summed into UK
     # calendar days, clock changes included, and become the rain actual

@@ -633,7 +633,8 @@
 // (expired saved forecast, downloads kept when switching, one download at
 // a time, date labels across clock changes, tap after a swipe, "now"
 // moving on while open, map retry, poles). See DECISIONS.md.
-const SHELL_CACHE_NAME = "cloude-shell-v173";
+// Bumped to v174: Cloud shows straight away, and learns from total cloud.
+const SHELL_CACHE_NAME = "cloude-shell-v174";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

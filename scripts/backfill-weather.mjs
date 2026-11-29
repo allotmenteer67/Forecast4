@@ -146,7 +146,7 @@ async function fetchActual(lat, lon, start, end) {
     latitude: lat,
     longitude: lon,
     daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,sunshine_duration",
-    hourly: "cloudcover_low,cloudcover_mid,cloudcover_high,pressure_msl,soil_temperature_0cm,dewpoint_2m",
+    hourly: "cloudcover_low,cloudcover_mid,cloudcover_high,cloudcover,pressure_msl,soil_temperature_0cm,dewpoint_2m",
     start_date: isoDate(start),
     end_date: isoDate(end),
     wind_speed_unit: "mph",
@@ -160,6 +160,10 @@ async function fetchActual(lat, lon, start, end) {
   const cloudLow = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover_low, dayCount, "mean");
   const cloudMid = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover_mid, dayCount, "mean");
   const cloudHigh = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover_high, dayCount, "mean");
+  // Total cloud: the only cloud figure the Previous Runs API keeps past
+  // forecasts of, so it's what cloud learns its correction from (29 Nov
+  // 2026, see LEARN_ONLY_CONDITIONS in app.js).
+  const cloudTotal = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover || [], dayCount, "mean");
   const pressure = aggregateHourlyByDay(data.hourly.time, data.hourly.pressure_msl, dayCount, "mean");
   const soilTemperature = aggregateHourlyByDay(data.hourly.time, data.hourly.soil_temperature_0cm, dayCount, "mean");
   const dewPoint = aggregateHourlyByDay(data.hourly.time, data.hourly.dewpoint_2m, dayCount, "mean");
@@ -179,6 +183,7 @@ async function fetchActual(lat, lon, start, end) {
       cloudLow: cloudLow[i],
       cloudMid: cloudMid[i],
       cloudHigh: cloudHigh[i],
+      cloudTotal: cloudTotal[i],
       pressure: pressure[i],
       soilTemperature: soilTemperature[i],
       dewPoint: dewPoint[i],
@@ -204,6 +209,7 @@ async function fetchModel(lat, lon, model, start, end) {
       `cloud_cover_low_previous_day${d}`,
       `cloud_cover_mid_previous_day${d}`,
       `cloud_cover_high_previous_day${d}`,
+      `cloud_cover_previous_day${d}`,
       `pressure_msl_previous_day${d}`,
       `soil_temperature_0cm_previous_day${d}`,
       `dewpoint_2m_previous_day${d}`,
@@ -211,17 +217,24 @@ async function fetchModel(lat, lon, model, start, end) {
     );
   }
 
-  const params = new URLSearchParams({
+  const makeParams = vars => new URLSearchParams({
     latitude: lat,
     longitude: lon,
-    hourly: hourlyVars.join(","),
+    hourly: vars.join(","),
     start_date: isoDate(start),
     end_date: isoDate(end),
     models: model,
     wind_speed_unit: "mph",
     timezone: "auto"
   });
-  const res = await fetchWithRetry(`${PREVIOUS_RUNS_URL}?${params.toString()}`, 60000);
+  // Total cloud was added 29 Nov 2026. Should Open-Meteo ever refuse
+  // that field name (400), ask again without it, so the rest of the
+  // night's collection never fails because of it.
+  let res = await fetchWithRetry(`${PREVIOUS_RUNS_URL}?${makeParams(hourlyVars).toString()}`, 60000);
+  if (res.status === 400) {
+    console.warn(`  ${model}: past total cloud refused (400), fetching without it`);
+    res = await fetchWithRetry(`${PREVIOUS_RUNS_URL}?${makeParams(hourlyVars.filter(v => !v.startsWith("cloud_cover_previous_day"))).toString()}`, 60000);
+  }
   if (!res.ok) throw new Error(`Model fetch failed for ${model}: ${res.status}`);
   const data = await res.json();
   const hourlyTimes = data.hourly.time;
@@ -249,6 +262,7 @@ async function fetchModel(lat, lon, model, start, end) {
       cloudLow: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_low_previous_day${d}`], dayCount, "mean"),
       cloudMid: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_mid_previous_day${d}`], dayCount, "mean"),
       cloudHigh: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_high_previous_day${d}`], dayCount, "mean"),
+      cloudTotal: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_previous_day${d}`] || [], dayCount, "mean"),
       pressure: aggregateHourlyByDay(hourlyTimes, data.hourly[`pressure_msl_previous_day${d}`], dayCount, "mean"),
       soilTemperature: aggregateHourlyByDay(hourlyTimes, data.hourly[`soil_temperature_0cm_previous_day${d}`], dayCount, "mean"),
       dewPoint: aggregateHourlyByDay(hourlyTimes, data.hourly[`dewpoint_2m_previous_day${d}`], dayCount, "mean"),
@@ -266,6 +280,7 @@ async function fetchModel(lat, lon, model, start, end) {
         cloudLow: byLeadDay[d].cloudLow[i],
         cloudMid: byLeadDay[d].cloudMid[i],
         cloudHigh: byLeadDay[d].cloudHigh[i],
+        cloudTotal: byLeadDay[d].cloudTotal[i],
         pressure: byLeadDay[d].pressure[i],
         soilTemperature: byLeadDay[d].soilTemperature[i],
         dewPoint: byLeadDay[d].dewPoint[i],
@@ -343,21 +358,40 @@ async function resolveAreas(config) {
 // order, so replaying it always runs oldest to newest.
 const TOPUP_DAYS = 14;
 
-async function backfillArea(area, existing) {
+// Total cloud refill (29 Nov 2026): files written before total cloud was
+// recorded have none, and a 14-day top-up would take a year to fill them.
+// So an area whose file has no total cloud at all gets one full year
+// re-fetched (counted like a new area: one per run), merged onto what's
+// there — only the models and the actual total cloud change for older
+// days; their measured rain is kept. The file is then marked
+// (cloudTotalTried), so this happens once per area: not again if
+// Open-Meteo sends total cloud back blank, and not skipped just because
+// the nightly top-ups have already added a few recent days of it.
+function needsCloudRefill(existing) {
+  const topUp = !!(existing?.days && Object.keys(existing.days).length >= 30);
+  return topUp && !existing.cloudTotalTried;
+}
+
+async function backfillArea(area, existing, allowRefill = false) {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
   const end = addDays(today, -1); // yesterday — today's actual isn't final yet
   const topUp = !!(existing?.days && Object.keys(existing.days).length >= 30);
   let start = addDays(end, -((topUp ? TOPUP_DAYS : BACKFILL_DAYS) - 1));
+  const earliest = addDays(end, -(BACKFILL_DAYS - 1));
   if (topUp) {
     // Reach back to the day after the file's last date if that's further
     // (a missed night, or the old monthly files), so no day is skipped.
     const lastDate = Object.keys(existing.days).sort().pop();
     const dayAfterLast = addDays(new Date(`${lastDate}T00:00:00Z`), 1);
     if (dayAfterLast < start) start = dayAfterLast;
-    const earliest = addDays(end, -(BACKFILL_DAYS - 1));
     if (start < earliest) start = earliest;
   }
+  // The usual top-up's own start: days from here on are refreshed in
+  // full; older days in a cloud refill only gain total cloud.
+  const normalStart = start;
+  const refillCloud = allowRefill && needsCloudRefill(existing);
+  if (refillCloud) start = earliest;
 
   const actualByDate = await fetchActual(area.lat, area.lon, start, end);
 
@@ -376,9 +410,13 @@ async function backfillArea(area, existing) {
   // run keeps whatever it already had for those dates, rather than the
   // whole day losing it.
   const merged = topUp ? { ...existing.days } : {};
+  const normalStartKey = isoDate(normalStart);
   Object.keys(actualByDate).forEach(date => {
     const prev = merged[date];
-    const entry = { actual: actualByDate[date], models: { ...(prev?.models || {}) } };
+    const actual = refillCloud && date < normalStartKey && prev?.actual
+      ? { ...prev.actual, cloudTotal: actualByDate[date].cloudTotal }
+      : actualByDate[date];
+    const entry = { actual, models: { ...(prev?.models || {}) } };
     for (const { id } of MODELS) {
       if (modelsByDate[id]?.[date]) entry.models[id] = modelsByDate[id][date];
     }
@@ -390,7 +428,7 @@ async function backfillArea(area, existing) {
   // checked yet (the first run after this change does the whole year).
   // A failure leaves those dates unmarked, so the next night retries.
   let gaugeInfo = existing?.gauges ?? null;
-  const refreshedFrom = isoDate(start);
+  const refreshedFrom = normalStartKey;
   const needGauges = Object.keys(merged).sort().slice(-BACKFILL_DAYS)
     .filter(d => merged[d].actual && (!merged[d].actual.rainSource || d >= refreshedFrom));
   if (needGauges.length) {
@@ -409,7 +447,12 @@ async function backfillArea(area, existing) {
   const days = {};
   keep.forEach(date => { days[date] = merged[date]; });
 
-  return { output: { updated: isoDate(today), areaCode: area.areaCode, gauges: gaugeInfo, days }, failedSourceIds, mode: topUp ? "top-up" : "full year" };
+  const cloudTotalTried = !!(existing?.cloudTotalTried || refillCloud || !topUp);
+  return {
+    output: { updated: isoDate(today), areaCode: area.areaCode, gauges: gaugeInfo, cloudTotalTried, days },
+    failedSourceIds,
+    mode: refillCloud ? "top-up + a year of total cloud" : topUp ? "top-up" : "full year"
+  };
 }
 
 async function main() {
@@ -437,8 +480,12 @@ async function main() {
         continue;
       }
       if (isNew) fullYearsThisRun += 1;
+      // A total-cloud refill costs about the same as a new area's year, so
+      // it shares the one-per-run allowance; otherwise a normal top-up.
+      const allowRefill = !isNew && needsCloudRefill(existing) && fullYearsThisRun < MAX_FULL_YEARS_PER_RUN;
+      if (allowRefill) fullYearsThisRun += 1;
       console.log(`Backfilling ${area.areaCode} (${area.label})...`);
-      const { output, failedSourceIds, mode } = await backfillArea(area, existing);
+      const { output, failedSourceIds, mode } = await backfillArea(area, existing, allowRefill);
       console.log(`  mode: ${mode}`);
       await writeFile(outPath, JSON.stringify(output), "utf8");
       const dayCount = Object.keys(output.days).length;

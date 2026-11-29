@@ -112,7 +112,7 @@ async function fetchActual(lat, lon, start, end) {
     // ARCHIVE api's own hourly variable names are spelled differently
     // from the forecast/previous-runs endpoints used elsewhere in this
     // file, which use "cloud_cover" with an underscore.
-    hourly: "cloudcover_low,cloudcover_mid,cloudcover_high,pressure_msl,soil_temperature_0cm,dewpoint_2m",
+    hourly: "cloudcover_low,cloudcover_mid,cloudcover_high,cloudcover,pressure_msl,soil_temperature_0cm,dewpoint_2m",
     start_date: isoDate(start),
     end_date: isoDate(end),
     wind_speed_unit: "mph",
@@ -126,6 +126,10 @@ async function fetchActual(lat, lon, start, end) {
   const cloudLow = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover_low, dayCount, "mean");
   const cloudMid = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover_mid, dayCount, "mean");
   const cloudHigh = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover_high, dayCount, "mean");
+  // Total cloud: the only cloud figure the Previous Runs API keeps past
+  // forecasts of, so it's what cloud learns its correction from (29 Nov
+  // 2026, see LEARN_ONLY_CONDITIONS in app.js).
+  const cloudTotal = aggregateHourlyByDay(data.hourly.time, data.hourly.cloudcover || [], dayCount, "mean");
   const pressure = aggregateHourlyByDay(data.hourly.time, data.hourly.pressure_msl, dayCount, "mean");
   const soilTemperature = aggregateHourlyByDay(data.hourly.time, data.hourly.soil_temperature_0cm, dayCount, "mean");
   const dewPoint = aggregateHourlyByDay(data.hourly.time, data.hourly.dewpoint_2m, dayCount, "mean");
@@ -145,6 +149,7 @@ async function fetchActual(lat, lon, start, end) {
       cloudLow: cloudLow[i],
       cloudMid: cloudMid[i],
       cloudHigh: cloudHigh[i],
+      cloudTotal: cloudTotal[i],
       pressure: pressure[i],
       soilTemperature: soilTemperature[i],
       dewPoint: dewPoint[i],
@@ -171,6 +176,7 @@ async function fetchModel(lat, lon, model, start, end) {
       `cloud_cover_low_previous_day${d}`,
       `cloud_cover_mid_previous_day${d}`,
       `cloud_cover_high_previous_day${d}`,
+      `cloud_cover_previous_day${d}`,
       `pressure_msl_previous_day${d}`,
       `soil_temperature_0cm_previous_day${d}`,
       `dewpoint_2m_previous_day${d}`,
@@ -187,17 +193,24 @@ async function fetchModel(lat, lon, model, start, end) {
     );
   }
 
-  const params = new URLSearchParams({
+  const makeParams = vars => new URLSearchParams({
     latitude: lat,
     longitude: lon,
-    hourly: hourlyVars.join(","),
+    hourly: vars.join(","),
     start_date: isoDate(start),
     end_date: isoDate(end),
     models: model,
     wind_speed_unit: "mph",
     timezone: "auto"
   });
-  const res = await fetch(`${PREVIOUS_RUNS_URL}?${params.toString()}`);
+  // Total cloud was added 29 Nov 2026. Should Open-Meteo ever refuse
+  // that field name (400), ask again without it, so the rest of the
+  // night's collection never fails because of it.
+  let res = await fetch(`${PREVIOUS_RUNS_URL}?${makeParams(hourlyVars).toString()}`);
+  if (res.status === 400) {
+    console.warn(`  ${model}: past total cloud refused (400), fetching without it`);
+    res = await fetch(`${PREVIOUS_RUNS_URL}?${makeParams(hourlyVars.filter(v => !v.startsWith("cloud_cover_previous_day"))).toString()}`);
+  }
   if (!res.ok) throw new Error(`Model fetch failed for ${model}: ${res.status}`);
   const data = await res.json();
   const hourlyTimes = data.hourly.time;
@@ -227,6 +240,7 @@ async function fetchModel(lat, lon, model, start, end) {
       cloudLow: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_low_previous_day${d}`], dayCount, "mean"),
       cloudMid: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_mid_previous_day${d}`], dayCount, "mean"),
       cloudHigh: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_high_previous_day${d}`], dayCount, "mean"),
+      cloudTotal: aggregateHourlyByDay(hourlyTimes, data.hourly[`cloud_cover_previous_day${d}`] || [], dayCount, "mean"),
       pressure: aggregateHourlyByDay(hourlyTimes, data.hourly[`pressure_msl_previous_day${d}`], dayCount, "mean"),
       soilTemperature: aggregateHourlyByDay(hourlyTimes, data.hourly[`soil_temperature_0cm_previous_day${d}`], dayCount, "mean"),
       dewPoint: aggregateHourlyByDay(hourlyTimes, data.hourly[`dewpoint_2m_previous_day${d}`], dayCount, "mean"),
@@ -246,6 +260,7 @@ async function fetchModel(lat, lon, model, start, end) {
         cloudLow: byLeadDay[d].cloudLow[i],
         cloudMid: byLeadDay[d].cloudMid[i],
         cloudHigh: byLeadDay[d].cloudHigh[i],
+        cloudTotal: byLeadDay[d].cloudTotal[i],
         pressure: byLeadDay[d].pressure[i],
         soilTemperature: byLeadDay[d].soilTemperature[i],
         dewPoint: byLeadDay[d].dewPoint[i],

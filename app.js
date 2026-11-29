@@ -234,8 +234,8 @@ const CONFIG = {
     // any more: it lives on as a headline-only virtual condition (same
     // pattern as tide/fishing below), combining these three at render
     // time rather than being tracked as a fourth real condition in its
-    // own right — see cloudHeadlineStillCollecting and the headline
-    // cell's own "cloud" branch in renderHeadline.
+    // own right — see the headline cell's own "cloud" branch in
+    // renderHeadline, and LEARN_ONLY_CONDITIONS for how the bands learn.
     cloudLow: { name: "Cloud (low)", unit: "%" },
     cloudMid: { name: "Cloud (mid)", unit: "%" },
     cloudHigh: { name: "Cloud (high)", unit: "%" },
@@ -842,10 +842,26 @@ const MAX_FUTURE = 7; // days into the future the slider (and Met Office's live 
 // eligibility window, and Compare row, same as every other real
 // condition here. The single "cloud" name lives on ONLY as a
 // headline-only virtual condition that combines these three at render
-// time (see the headline cell's own "cloud" branch and
-// cloudHeadlineStillCollecting) — it deliberately has no entry in this
+// time (see the headline cell's own "cloud" branch) — it deliberately has no entry in this
 // Set, since it has no real data of its own to be eligible for.
 const REAL_DATA_CONDITIONS = new Set(["rain", "cloudLow", "cloudMid", "cloudHigh", "wind", "temperature", "pressure", "soilTemperature", "dewPoint", "feelsLike", "sunshine"]);
+
+// ---- Cloud learns from total cloud (29 Nov 2026) ----
+// Open-Meteo's Previous Runs API keeps no past low/mid/high cloud
+// forecasts (a year of history came back blank for every forecaster),
+// so the three bands could never learn a correction or clear "Collecting
+// data". It does keep TOTAL cloud cover, so that is recorded and learnt
+// instead ("cloudTotal": history files and device backfill only, never
+// shown as a condition of its own), and each band borrows its
+// correction and its 14-day eligibility. Until then the bands blend
+// uncorrected, like any condition with no history yet.
+const LEARN_ONLY_CONDITIONS = ["cloudTotal"];
+
+function learntConditionFor(conditionName) {
+  return conditionName === "cloudLow" || conditionName === "cloudMid" || conditionName === "cloudHigh"
+    ? "cloudTotal"
+    : conditionName;
+}
 
 // Every source with genuine data behind it. Adding another real source
 // later is just another entry here — everything downstream (fetching,
@@ -2933,7 +2949,7 @@ function applyHistoryFileToFFV(data, store, eligStore) {
     realSourceIds().forEach(sourceId => {
       if (!dayEntry.models?.[sourceId]) return;
 
-      REAL_DATA_CONDITIONS.forEach(conditionName => {
+      [...REAL_DATA_CONDITIONS, ...LEARN_ONLY_CONDITIONS].forEach(conditionName => {
         const actual = dayEntry.actual[conditionName];
         if (actual === null || actual === undefined) return;
 
@@ -3769,7 +3785,9 @@ function isRatioCondition(conditionName) {
 }
 
 function applyCorrection(mean, ffv, conditionName) {
-  return isRatioCondition(conditionName) ? mean * ffv : mean + ffv;
+  if (!isRatioCondition(conditionName)) return mean + ffv;
+  // Cloud is a percentage: a factor above 1 must not push it past 100.
+  return conditionName.startsWith("cloud") ? Math.min(100, mean * ffv) : mean * ffv;
 }
 
 // ---- In-memory read cache for the five per-area localStorage stores
@@ -4017,7 +4035,7 @@ function daysSeenCount(eligStore, conditionName, sourceId) {
 
 function daysSeenFor(source, conditionName) {
   if (!state.areaCode) return 0;
-  return daysSeenCount(loadEligibilityStore(state.areaCode), conditionName, source.id);
+  return daysSeenCount(loadEligibilityStore(state.areaCode), learntConditionFor(conditionName), source.id);
 }
 
 // Whether this source has earned a place in the live merge/Compare view
@@ -4085,7 +4103,7 @@ function clampOffset(offset) {
 // forecast total is tiny (a long dry spell), the factor is held where it
 // was rather than divided by almost nothing. Additive conditions
 // (temperature etc.) are unchanged: the average offset was already right.
-const RATIO_FORECAST_FLOOR = { rain: 0.2, sunshine: 0.2, wind: 0.5, cloudLow: 1, cloudMid: 1, cloudHigh: 1 };
+const RATIO_FORECAST_FLOOR = { rain: 0.2, sunshine: 0.2, wind: 0.5, cloudLow: 1, cloudMid: 1, cloudHigh: 1, cloudTotal: 1 };
 
 function recordFFVSample(store, conditionName, sourceId, day, mean, actual, eligStore, dateKey) {
   if (mean === null || mean === undefined || !Number.isFinite(mean)) return;
@@ -4222,10 +4240,11 @@ function updateFFVHistory() {
 function ffvFor(source, conditionName, day) {
   if (!state.areaCode) return null;
   const store = loadFFVStore(state.areaCode);
-  const entry = store[conditionName]?.[source.id]?.[day];
+  const learnt = learntConditionFor(conditionName); // cloud bands use total cloud's correction
+  const entry = store[learnt]?.[source.id]?.[day];
   if (!entry || entry.count < FFV_MIN_SAMPLES) return null;
   ensureFFVEmaSeeded(entry); // handles reading an entry untouched since this update
-  return isRatioCondition(conditionName) ? entry.emaRatio : entry.emaOffset;
+  return isRatioCondition(learnt) ? entry.emaRatio : entry.emaOffset;
 }
 
 // The corrected (FFV-adjusted) value now gets its own column to the left
@@ -5148,15 +5167,6 @@ function sunshineHeadlineStillCollecting() {
   return !selectedSources.some(source => isForecasterEligible(source, "sunshine"));
 }
 
-// Same reasoning as sunshineHeadlineStillCollecting, checked against the
-// low band specifically — all three bands started collecting together
-// (see collect-weather.js), so they clear their 14-day bar at the same
-// time regardless of which one is checked here.
-function cloudHeadlineStillCollecting() {
-  const selectedSources = CONFIG.forecasters.filter(source => state.selected.has(source.id));
-  return !selectedSources.some(source => isForecasterEligible(source, "cloudLow"));
-}
-
 // forecastValueFor() deliberately falls back to a real source's demo
 // formula while that source's own real data is still loading — a
 // sensible default for the Compare table, which wants something to show
@@ -5444,15 +5454,12 @@ function renderHeadline() {
             valueEl.classList.add("headline-cloud-icon");
           }
         }
-      } else if (cloudHeadlineStillCollecting()) {
-        // Same reasoning as Sunshine's own "Collecting data" state
-        // above — all three bands started collecting from scratch
-        // together (see collect-weather.js), so they clear the 14-day
-        // eligibility bar at the same time regardless of which one is
-        // checked.
-        valueEl.textContent = "Collecting data";
-        valueEl.classList.add("headline-value-collecting");
       } else {
+        // No "Collecting data" wait for cloud (29 Nov 2026): the bands
+        // never had past forecasts to learn from (see
+        // LEARN_ONLY_CONDITIONS), so the cell sat on "Collecting data"
+        // for ever. It shows the forecasters' blend straight away,
+        // uncorrected until total cloud has 14 days of history.
         const low = headlineDisplayValueFor("cloudLow");
         const mid = headlineDisplayValueFor("cloudMid");
         const high = headlineDisplayValueFor("cloudHigh");
@@ -6941,6 +6948,7 @@ const BACKFILL_FIELD_FOR_CONDITION = {
   cloudLow: "cloudLow",
   cloudMid: "cloudMid",
   cloudHigh: "cloudHigh",
+  cloudTotal: "cloudTotal",
   temperature: "tempAvg",
   pressure: "pressure",
   soilTemperature: "soilTemp",
@@ -6982,6 +6990,7 @@ async function fetchYearOfModelData(sourceId, model, start, end, dayCount) {
       `cloud_cover_low_previous_day${d}`,
       `cloud_cover_mid_previous_day${d}`,
       `cloud_cover_high_previous_day${d}`,
+      `cloud_cover_previous_day${d}`,
       `pressure_msl_previous_day${d}`,
       `soil_temperature_0cm_previous_day${d}`,
       `dewpoint_2m_previous_day${d}`,
@@ -7015,6 +7024,7 @@ async function fetchYearOfModelData(sourceId, model, start, end, dayCount) {
       cloudLow: aggregateHourlyByDay(hourlyTime, data.hourly[`cloud_cover_low_previous_day${d}`], dayCount, "mean"),
       cloudMid: aggregateHourlyByDay(hourlyTime, data.hourly[`cloud_cover_mid_previous_day${d}`], dayCount, "mean"),
       cloudHigh: aggregateHourlyByDay(hourlyTime, data.hourly[`cloud_cover_high_previous_day${d}`], dayCount, "mean"),
+      cloudTotal: aggregateHourlyByDay(hourlyTime, data.hourly[`cloud_cover_previous_day${d}`] || [], dayCount, "mean"),
       pressure: aggregateHourlyByDay(hourlyTime, data.hourly[`pressure_msl_previous_day${d}`], dayCount, "mean"),
       soilTemp: aggregateHourlyByDay(hourlyTime, data.hourly[`soil_temperature_0cm_previous_day${d}`], dayCount, "mean"),
       dewPoint: aggregateHourlyByDay(hourlyTime, data.hourly[`dewpoint_2m_previous_day${d}`], dayCount, "mean"),
@@ -7096,7 +7106,7 @@ async function backfillRealSourceHistory() {
       latitude: state.lat,
       longitude: state.lon,
       daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,windspeed_10m_max,sunshine_duration",
-      hourly: "cloudcover_low,cloudcover_mid,cloudcover_high,pressure_msl,soil_temperature_0cm,dewpoint_2m,apparent_temperature",
+      hourly: "cloudcover_low,cloudcover_mid,cloudcover_high,cloudcover,pressure_msl,soil_temperature_0cm,dewpoint_2m,apparent_temperature",
       start_date: isoDate(start),
       end_date: isoDate(end),
       wind_speed_unit: "mph",
@@ -7113,6 +7123,7 @@ async function backfillRealSourceHistory() {
       cloudLow: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.cloudcover_low, dayCount, "mean"),
       cloudMid: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.cloudcover_mid, dayCount, "mean"),
       cloudHigh: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.cloudcover_high, dayCount, "mean"),
+      cloudTotal: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.cloudcover || [], dayCount, "mean"),
       pressure: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.pressure_msl, dayCount, "mean"),
       soilTemp: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.soil_temperature_0cm, dayCount, "mean"),
       dewPoint: aggregateHourlyByDay(actualData.hourly.time, actualData.hourly.dewpoint_2m, dayCount, "mean"),
@@ -7161,7 +7172,7 @@ async function backfillRealSourceHistory() {
 
     for (let i = 0; i < dayCount; i++) {
       const dateKey = isoDate(addDays(start, i));
-      REAL_DATA_CONDITIONS.forEach(conditionName => {
+      [...REAL_DATA_CONDITIONS, ...LEARN_ONLY_CONDITIONS].forEach(conditionName => {
         const actual = yearActual[BACKFILL_FIELD_FOR_CONDITION[conditionName]][i];
         if (actual === null || actual === undefined) return;
 

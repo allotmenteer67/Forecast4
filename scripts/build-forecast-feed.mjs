@@ -73,7 +73,8 @@ const NIGHT_END_HOUR = 7;
 
 // Conditions this feed corrects — a subset of app.js's REAL_DATA_
 // CONDITIONS, just the ones the feed actually uses.
-const CONDITIONS = ["rain", "wind", "temperature", "cloudLow", "cloudMid", "cloudHigh", "soilTemperature"];
+// cloudTotal is learnt only: the cloud bands borrow its correction (see ffv-core learntConditionFor).
+const CONDITIONS = ["rain", "wind", "temperature", "cloudLow", "cloudMid", "cloudHigh", "cloudTotal", "soilTemperature"];
 
 async function readJsonIfExists(url) {
   try {

@@ -345,3 +345,11 @@ User's call before the build: not worth it yet (other users are unlikely to want
 - Year replay vs gauges, next-day rain, TA7: before tonight 752 mm vs 563 fell, miss 1.28 mm/day; now 573 mm, miss 1.11. CM7: 525 vs 391, miss 0.86; now 372, miss 0.72.
 - Last month alone (since 23 Oct) is roughly even: the gauges measured more than the models forecast at TA7 (108 vs 83 mm raw), so the old inflated factors happened to land closer there. Current TA7 factors are 1.0-2.0 as a result. Watch with the weekly check; a longer memory than 30 days may be steadier (not tested yet).
 - Not yet done: the home history.json (TA6) still learns rain from the archive.
+
+## Cloud learns from total cloud (29 Nov 2026)
+- Why: the Cloud cell said "Collecting data" for ever at every place (noticed on a favourite saved for weeks). The Previous Runs API keeps no past low/mid/high cloud forecasts: a year of backfill and history.json held blanks for every forecaster, so the bands never learned or became eligible (the known gap noted under Shared corrections).
+- Fix 1: the front-page Cloud cell no longer waits. It shows the blend at once (mergedValueFor already falls back to uncorrected real sources when none is eligible).
+- Fix 2: total cloud ("cloudTotal": forecasters' cloud_cover_previous_dayN vs the archive's hourly cloudcover, daily mean) is recorded by collect-weather.mjs, backfill-weather.mjs and the device's own year backfill. It is learnt only (LEARN_ONLY_CONDITIONS), never shown. The three bands borrow its correction and 14-day eligibility (learntConditionFor in app.js and ffv-core.mjs), so the My Plot feed's cloud uses it too. Corrected cloud is capped at 100%.
+- Existing backfill files get one year of total cloud re-fetched, one area per night (shares the one-full-year allowance; ~2,000 calls), merged on: older days only gain total cloud, measured rain is kept. Marked cloudTotalTried so it happens once. TA6 (history.json) builds up from its daily runs.
+- Safety: if Open-Meteo ever refuses cloud_cover_previous_dayN (400), each model request is repeated without it, so the night's collection carries on.
+- Known gaps: Compare's Accuracy rows for the cloud bands stay empty (accuracy is scored per learnt condition, and the bands learn nothing of their own). Soil Temp still has no past forecasts.
