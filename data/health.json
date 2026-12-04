@@ -1,5 +1,5 @@
 {
- "checkedAt": "2026-12-03T03:03:59.888Z",
+ "checkedAt": "2026-12-04T04:45:54.646Z",
  "windowDays": 30,
  "ok": false,
  "issues": [
@@ -17,213 +17,213 @@
  "sources": {
   "metoffice": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 811,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 793,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 444,
+     "used": 451,
      "blank": 120,
-     "zero": 276,
+     "zero": 269,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 83,
+     "used": 82,
      "blank": 720,
-     "zero": 37,
+     "zero": 38,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "ecmwf": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 840,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 816,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 552,
+     "used": 560,
      "blank": 0,
-     "zero": 284,
+     "zero": 276,
      "outOfRange": 4,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 610,
+     "used": 603,
      "blank": 0,
-     "zero": 230,
+     "zero": 237,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "gfs": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 770,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 748,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 505,
+     "used": 510,
      "blank": 0,
-     "zero": 335,
+     "zero": 330,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 750,
+     "used": 745,
      "blank": 0,
-     "zero": 90,
+     "zero": 95,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "icon": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 840,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 816,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 430,
+     "used": 434,
      "blank": 120,
-     "zero": 290,
+     "zero": 286,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 720,
      "blank": 120,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 495,
+     "used": 486,
      "blank": 120,
-     "zero": 225,
+     "zero": 234,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "gem": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 770,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 748,
+    "total": 816
    },
    "conditions": {
     "rain": {
@@ -231,222 +231,222 @@
      "blank": 0,
      "zero": 241,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 737,
+     "used": 734,
      "blank": 0,
-     "zero": 103,
+     "zero": 106,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "meteofrance": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 770,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 748,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 219,
+     "used": 225,
      "blank": 480,
-     "zero": 141,
+     "zero": 135,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 360,
      "blank": 480,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 360,
      "blank": 480,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 360,
      "blank": 480,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 360,
      "blank": 480,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 262,
+     "used": 253,
      "blank": 480,
-     "zero": 98,
+     "zero": 107,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "jma": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 630,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 612,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 585,
+     "used": 597,
      "blank": 0,
-     "zero": 253,
+     "zero": 241,
      "outOfRange": 2,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 840,
      "blank": 0,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   },
   "cma": {
    "latest": {
-    "at": "2026-12-03T02:07:43.776Z",
-    "filled": 360,
-    "total": 840
+    "at": "2026-12-04T04:27:27.146Z",
+    "filled": 48,
+    "total": 816
    },
    "conditions": {
     "rain": {
-     "used": 325,
+     "used": 335,
      "blank": 360,
-     "zero": 155,
+     "zero": 145,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "temperature": {
      "used": 480,
      "blank": 360,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "wind": {
      "used": 480,
      "blank": 360,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "pressure": {
      "used": 480,
      "blank": 360,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "dewPoint": {
      "used": 480,
      "blank": 360,
      "zero": 0,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     },
     "sunshine": {
-     "used": 365,
+     "used": 364,
      "blank": 360,
-     "zero": 115,
+     "zero": 116,
      "outOfRange": 0,
-     "lastSent": "2026-12-02"
+     "lastSent": "2026-12-03"
     }
    }
   }
  },
  "actuals": {
   "CM7": {
-   "lastDate": "2026-12-02",
+   "lastDate": "2026-12-03",
    "blankDays": {
     "soilTemperature": 7
    }
   },
   "SA62": {
-   "lastDate": "2026-12-02",
+   "lastDate": "2026-12-03",
    "blankDays": {
     "soilTemperature": 7
    }
   },
   "TA7": {
-   "lastDate": "2026-12-02",
+   "lastDate": "2026-12-03",
    "blankDays": {
     "soilTemperature": 7
    }
   },
   "TA6": {
-   "lastDate": "2026-12-01",
+   "lastDate": "2026-12-02",
    "blankDays": {
     "soilTemperature": 7
    }
   }
  },
  "moSpotLastRecorded": {
-  "TA7": "2026-12-02",
-  "SA62": "2026-12-02",
-  "CM7": "2026-12-02"
+  "TA7": "2026-12-03",
+  "SA62": "2026-12-03",
+  "CM7": "2026-12-03"
  },
  "gauges": {
   "52101": {
