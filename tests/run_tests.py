@@ -1178,6 +1178,68 @@ def front_page_abroad_line_and_air_quality_cell(browser):
     expect(pg.evaluate("typeof buildAirQualityHeadlineCell") == "function", "airquality.js not loaded on the front page")
     expect(not pg.errors, pg.errors)
 
+@check
+def snow_turns_rain_box_into_snow_box(browser):
+    # Dec 2026: a day of ~10 hours of snow then rain. The Rain box must
+    # become a Snow box (same unit as rain), the depth must use Cloude's
+    # own temperature ratio (not Open-Meteo's fixed 7:1), the rain figure
+    # must be rain only (not the melted snow), and the tap-for-detail
+    # chart must show snow and rain together.
+    pg = new_page(browser)
+    pg.goto(f"{BASE}/index.html"); pg.wait_for_timeout(1500)
+    expect(abs(pg.evaluate("snowRatioFor(0)") - 7) < 1e-9, "0 °C should be Open-Meteo's own 7:1")
+    expect(abs(pg.evaluate("snowRatioFor(-2)") - 9) < 1e-9, "-2 °C should be 9:1")
+    expect(abs(pg.evaluate("snowRatioFor(-20)") - 20) < 1e-9 and abs(pg.evaluate("snowRatioFor(5)") - 6) < 1e-9, "ratio ends wrong")
+    res = pg.evaluate("""(() => {
+      localStorage.setItem('forecast-compare:hourRange', '48');
+      const t0 = new Date(); t0.setMinutes(0, 0, 0);
+      const pad = n => String(n).padStart(2, '0');
+      const times = Array.from({ length: 48 }, (_, h) => { const d = new Date(t0.getTime() + h * 3600e3); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`; });
+      const series = f => Array.from({ length: 48 }, (_, h) => f(h));
+      const one = () => ({
+        temperature: series(h => h < 10 ? -2 : 3),
+        precipitation: series(h => h < 10 ? 10 / 7 : h < 20 ? 0.7 : 0),
+        snowfall: series(h => h < 10 ? 1 : 0)
+      });
+      const per = {}; REAL_SOURCES.forEach(({ id }) => { per[id] = one(); });
+      applyHourlyBlend(per, times, {});
+      state.hourly.status = 'ready';
+      state.actual.status = 'ready';
+      REAL_SOURCES.forEach(({ id }) => { if (state.realSources[id].status === 'loading') state.realSources[id].status = 'error'; });
+      state.rollback = 0; state.hourlyActive = false;
+      currentDisplayIsComplete = true;
+      const info = headlineSnowInfo(false);
+      renderHeadline();
+      const cell = document.querySelector('.headline-cell-snow');
+      state.hourIndex = 15; state.hourlyActive = true;
+      const rainHour = headlineSnowInfo(true);
+      const rainOnlyHour = state.hourly.rainOnly[15];
+      state.hourIndex = 3;
+      const snowHour = headlineSnowInfo(true);
+      state.hourlyActive = false; state.hourIndex = 0;
+      openHourlySheet('rain');
+      return { info, label: cell && cell.querySelector('.headline-label').textContent,
+               value: cell && cell.querySelector('.headline-value').textContent,
+               then: cell && cell.querySelector('.headline-snow-then')?.textContent,
+               rainHour, rainOnlyHour, snowHour,
+               sheetTitle: document.getElementById('sheetTitle').textContent,
+               foot: document.getElementById('sheetFootnote').textContent };
+    })()""")
+    expect(res["label"] and res["label"].startswith("Snow"), f"rain box didn't turn to snow: {res}")
+    # 10 h x (10/7 mm water x 9:1 at -2 °C) = 128.6 mm of snow
+    expect(abs(res["info"]["depth"] - 900 / 7) < 0.01, f"snow depth wrong: {res['info']}")
+    expect(res["value"] == "129", f"snow figure wrong: {res}")
+    expect(abs(res["info"]["rain"] - 7) < 1e-6 and res["info"]["thenRain"], f"rain should be 7 mm rain only, after the snow: {res['info']}")
+    expect(res["then"] == "then rain 7.0", f"then-rain text wrong: {res}")
+    expect(res["rainHour"] is None and abs(res["rainOnlyHour"] - 0.7) < 1e-9, f"a rain hour shouldn't be snow: {res}")
+    expect(res["snowHour"] and abs(res["snowHour"]["depth"] - 90 / 7) < 0.01 and res["snowHour"]["rain"] == 0, f"a snow hour wrong (its water must not count as rain): {res}")
+    expect(res["sheetTitle"] == "Snow and rain" and "snow 129" in res["foot"] and "rain 7.0" in res["foot"], f"detail sheet wrong: {res}")
+    # Same unit as rain: inches
+    inch = pg.evaluate("""(() => { saveConditionUnit('rain', 'imperial'); return [formatSnow(900 / 7), unitLabel('rain')]; })()""")
+    expect(inch == ["5.1", "in"], f"snow in inches wrong: {inch}")
+    expect(not pg.errors, pg.errors)
+    pg.context.close()
+
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     serve()

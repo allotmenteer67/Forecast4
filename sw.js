@@ -634,7 +634,11 @@
 // a time, date labels across clock changes, tap after a swipe, "now"
 // moving on while open, map retry, poles). See DECISIONS.md.
 // Bumped to v174: Cloud shows straight away, and learns from total cloud.
-const SHELL_CACHE_NAME = "cloude-shell-v174";
+// Bumped to v175: snow (6 Dec 2026). The Rain box turns into a Snow box
+// when snow is due (same unit as rain, rain-only figure beside it), the
+// rain detail chart shows snow and rain bars with the temperature, and
+// snow depth is Cloude's own estimate from the temperature.
+const SHELL_CACHE_NAME = "cloude-shell-v175";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

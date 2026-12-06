@@ -3547,3 +3547,28 @@ footer {
   color: var(--accent-muted);
 }
 .travel-more-hint[hidden] { display: none; }
+
+/* ---- Snow (Dec 2026) ----
+   On a snowy day the Rain box becomes a Snow box (same unit as rain).
+   Any rain that day sits beside the figure in small type ("then rain
+   3.2") rather than on a line of its own, so the box is never taller
+   than an ordinary one — front-page space is precious. If it can't fit
+   it is trimmed with an ellipsis, never wrapped. A light outline marks
+   the change; nothing flashes or alerts. */
+.headline-cell-snow {
+  box-shadow: inset 0 0 0 1px var(--accent-muted);
+}
+.headline-cell-snow .headline-value-row {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.headline-snow-then {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-muted);
+}

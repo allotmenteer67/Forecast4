@@ -1044,7 +1044,7 @@ removePlaceholderForecasterData();
 function emptyLeadDayData() {
   const byLeadDay = {};
   for (let d = 1; d <= 7; d++) {
-    byLeadDay[d] = { tempMax: [], tempMin: [], tempAvg: [], precip: [], wind: [], windGust: [], windDirection: [], cloudLow: [], cloudMid: [], cloudHigh: [], pressure: [], soilTemp: [], dewPoint: [], feelsLike: [], sunshine: [] };
+    byLeadDay[d] = { tempMax: [], tempMin: [], tempAvg: [], precip: [], wind: [], windGust: [], windDirection: [], cloudLow: [], cloudMid: [], cloudHigh: [], pressure: [], soilTemp: [], dewPoint: [], feelsLike: [], sunshine: [], snowWater: [], snowDepth: [], snowThenRain: [] };
   }
   return byLeadDay;
 }
@@ -1172,6 +1172,9 @@ const state = {
     soilTemperature: [],
     dewPoint: [],
     feelsLike: [],
+    snowWater: [], // mm of water per hour from snow (blend, uncorrected)
+    snowDepth: [], // mm of fresh snow per hour, at Cloude's own ratio
+    rainOnly: [],  // mm of rain per hour, not counting snow
     uvIndex: [],
     cloudCoverLow: [],
     cloudCoverMid: [],
@@ -1285,6 +1288,77 @@ function formatValue(rawValue, conditionName, isDelta = false) {
 }
 
 // ---- Target date helpers ----
+
+// ---- Snow (Dec 2026) ----
+// Open-Meteo gives each forecaster's snowfall in cm using one fixed
+// ratio for every snowfall: 7 cm of snow = 10 mm of water. Real snow
+// isn't like that: wet snow near 0 °C is dense, cold dry snow is
+// fluffy. So Cloude turns Open-Meteo's figure back into water and works
+// out its own depth from the temperature at the time it falls. These
+// are rule-of-thumb ratios (cm of snow per cm of water), interpolated
+// in between: about 6:1 just above freezing, 7:1 at 0 °C (Open-Meteo's
+// own figure), 10:1 around -2 to -3 °C, up to 20:1 in very cold, dry
+// air. Still an estimate, never corrected (there's no reliable snow
+// record to learn from, and rain gauges don't measure snow properly).
+//
+// Snow is shown in the SAME unit as rain (mm or in), as asked, and the
+// rain figure on a snowy day is rain only — never the melted snow too,
+// which would count the same precipitation twice. Nothing here alerts
+// or nags: the rain box simply turns into a snow box when snow is due.
+const SNOW_RATIO_POINTS = [[-15, 20], [-10, 16], [-5, 12], [-2, 9], [0, 7], [1, 6]];
+const SNOW_DAY_MIN_MM = 5;   // a day needs ~0.5 cm of snow for the box to turn to snow
+const SNOW_HOUR_MIN_MM = 1;  // an hour needs ~1 mm of snow to count as a snowy hour
+const RAIN_AFTER_SNOW_MIN_MM = 0.1;
+
+function snowRatioFor(tempC) {
+  const t = Number.isFinite(tempC) ? tempC : 0;
+  const pts = SNOW_RATIO_POINTS;
+  if (t <= pts[0][0]) return pts[0][1];
+  if (t >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (t <= pts[i][0]) {
+      const [t0, r0] = pts[i - 1], [t1, r1] = pts[i];
+      return r0 + (r1 - r0) * (t - t0) / (t1 - t0);
+    }
+  }
+  return 7;
+}
+// Open-Meteo snowfall (cm, at its fixed 7:1) -> mm of water.
+function snowWaterFromOpenMeteoCm(cm) {
+  return cm === null || cm === undefined ? null : cm * 10 / 7;
+}
+// mm of water -> mm of fresh snow, at Cloude's own temperature ratio.
+function snowDepthFromWater(waterMm, tempC) {
+  return waterMm === null || waterMm === undefined ? null : waterMm * snowRatioFor(tempC);
+}
+// Snow depth (mm) in the rain unit: whole mm once it's 10 mm or more,
+// inches to one decimal place.
+function formatSnow(depthMm) {
+  if (depthMm === null || depthMm === undefined || Number.isNaN(depthMm)) return "–";
+  if (conditionUnit("rain") === "imperial") return (depthMm / 25.4).toFixed(1);
+  return depthMm >= 10 ? String(Math.round(depthMm)) : depthMm.toFixed(1);
+}
+// One day's snow from an hourly series (water mm per hour, rain-only mm
+// per hour, temperature per hour): depth and water totals, and whether
+// rain falls after the last snowy hour ("then rain") or not ("and rain").
+function snowSummaryFromHours(waterHours, rainOnlyHours, tempHours) {
+  let depth = 0, water = 0, lastSnow = -1, rainAfter = 0, rainTotal = 0, any = false;
+  waterHours.forEach((w, i) => {
+    if (w === null || w === undefined) return;
+    any = true;
+    water += w;
+    const d = snowDepthFromWater(w, tempHours[i]);
+    depth += d;
+    if (d >= SNOW_HOUR_MIN_MM) lastSnow = i;
+  });
+  rainOnlyHours.forEach((r, i) => {
+    if (!r) return;
+    rainTotal += r;
+    if (i > lastSnow) rainAfter += r;
+  });
+  if (!any) return null;
+  return { depth, water, rain: rainTotal, thenRain: lastSnow >= 0 && rainAfter >= RAIN_AFTER_SNOW_MIN_MM && rainAfter >= rainTotal / 2 };
+}
 
 function todayAtMidnight() {
   const d = new Date();
@@ -1910,6 +1984,25 @@ async function fetchActualWeather(lat, lon) {
 // condition, all sharing the same valid-time axis as state.actual, so
 // the same rollback index works for both. Called once per REAL_SOURCES
 // entry, in parallel, from loadLocationData.
+// Per-day snow for one forecaster from its hourly snowfall (cm, Open-
+// Meteo's fixed ratio), total precipitation (mm, includes the snow's
+// water) and temperature. A model that doesn't send snowfall gives
+// nulls throughout, which simply means "no snow figure from this one".
+function snowByDay(snowCm, precip, temps, dayCount) {
+  const snowWater = [], snowDepth = [], snowThenRain = [];
+  for (let day = 0; day < dayCount; day++) {
+    const from = day * 24, to = from + 24;
+    if (!Array.isArray(snowCm)) { snowWater.push(null); snowDepth.push(null); snowThenRain.push(false); continue; }
+    const water = snowCm.slice(from, to).map(snowWaterFromOpenMeteoCm);
+    const rainOnly = (precip || []).slice(from, to).map((p, i) => p === null || p === undefined ? null : Math.max(0, p - (water[i] ?? 0)));
+    const summary = snowSummaryFromHours(water, rainOnly, (temps || []).slice(from, to));
+    snowWater.push(summary ? summary.water : null);
+    snowDepth.push(summary ? summary.depth : null);
+    snowThenRain.push(summary ? summary.thenRain : false);
+  }
+  return { snowWater, snowDepth, snowThenRain };
+}
+
 async function fetchRealSourceLive(sourceId, model, lat, lon) {
   const gen = loadLocationGeneration;
   const slot = state.realSources[sourceId];
@@ -1933,7 +2026,8 @@ async function fetchRealSourceLive(sourceId, model, lat, lon) {
         `soil_temperature_0cm_previous_day${d}`,
         `dewpoint_2m_previous_day${d}`,
         `apparent_temperature_previous_day${d}`,
-        `direct_normal_irradiance_previous_day${d}`
+        `direct_normal_irradiance_previous_day${d}`,
+        `snowfall_previous_day${d}`
       );
     }
 
@@ -1976,7 +2070,8 @@ async function fetchRealSourceLive(sourceId, model, lat, lon) {
         soilTemp: aggregateHourlyByDay(hourlyTimes, data.hourly[`soil_temperature_0cm_previous_day${d}`], dayCount, "mean"),
         dewPoint: aggregateHourlyByDay(hourlyTimes, data.hourly[`dewpoint_2m_previous_day${d}`], dayCount, "mean"),
         feelsLike: aggregateHourlyByDay(hourlyTimes, data.hourly[`apparent_temperature_previous_day${d}`], dayCount, "mean"),
-        sunshine: sunshineHoursByDay(hourlyTimes, data.hourly[`direct_normal_irradiance_previous_day${d}`], dayCount)
+        sunshine: sunshineHoursByDay(hourlyTimes, data.hourly[`direct_normal_irradiance_previous_day${d}`], dayCount),
+        ...snowByDay(data.hourly[`snowfall_previous_day${d}`], data.hourly[`precipitation_previous_day${d}`], data.hourly[`temperature_2m_previous_day${d}`], dayCount)
       };
     }
 
@@ -2426,6 +2521,13 @@ function applyHourlyBlend(perSource, sharedTimes, metofficeExtras) {
 
   state.hourly.temperature = blend("temperature", "temperature");
   state.hourly.precipitation = blend("precipitation", "rain");
+  // Snow: a plain average of the forecasters' snow water (no corrections),
+  // turned into a depth at Cloude's own temperature ratio. Rain-only is
+  // the (corrected) precipitation less that snow water, never below 0.
+  state.hourly.snowWater = Array.from({ length: count }, (_, i) => {
+    const vals = REAL_SOURCES.map(({ id }) => perSource[id]?.snowfall?.[i]).filter(v => v !== null && v !== undefined);
+    return vals.length ? snowWaterFromOpenMeteoCm(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+  });
   state.hourly.windSpeed = blend("windSpeed", "wind");
   // Gust has no FFV history of its own — there's no dedicated Gust
   // condition to compare against Actual the way Wind/Rain/etc. do, so
@@ -2435,6 +2537,9 @@ function applyHourlyBlend(perSource, sharedTimes, metofficeExtras) {
   state.hourly.pressure = blend("pressure", "pressure");
   state.hourly.soilTemperature = blend("soilTemperature", "soilTemperature");
   state.hourly.dewPoint = blend("dewPoint", "dewPoint");
+  state.hourly.snowDepth = state.hourly.snowWater.map((w, i) => snowDepthFromWater(w, state.hourly.temperature[i]));
+  state.hourly.rainOnly = state.hourly.precipitation.map((p, i) =>
+    p === null || p === undefined ? null : Math.max(0, p - (state.hourly.snowWater[i] ?? 0)));
   // Precached data (tryPrecachedHourlyForecast) doesn't currently carry
   // apparent_temperature — perSource[id].feelsLike will simply be
   // undefined for every source on a precache hit, and blend() already
@@ -2818,7 +2923,7 @@ async function fetchHourlyForecast(lat, lon, force = false) {
         // page's Sun hrs and Cloud cells used to read yesterday's runs
         // all day long (Nov 2026: stuck on 2 hrs of sun and a grey cloud
         // under a clear sky), see liveSunshineHours/liveCloudMean.
-        hourly: "temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,soil_temperature_0cm,dewpoint_2m,apparent_temperature,direct_normal_irradiance,cloud_cover_low,cloud_cover_mid,cloud_cover_high" + (id === "metoffice" ? ",uv_index" : ""),
+        hourly: "temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,soil_temperature_0cm,dewpoint_2m,apparent_temperature,direct_normal_irradiance,cloud_cover_low,cloud_cover_mid,cloud_cover_high" + (id === "metoffice" ? ",uv_index" : ""),
         models: model,
         wind_speed_unit: "mph",
         forecast_days: 3,
@@ -2864,7 +2969,8 @@ async function fetchHourlyForecast(lat, lon, force = false) {
         sunDni: optionalHourly(data, "direct_normal_irradiance", from, sharedTimes.length),
         cloudLow: optionalHourly(data, "cloud_cover_low", from, sharedTimes.length),
         cloudMid: optionalHourly(data, "cloud_cover_mid", from, sharedTimes.length),
-        cloudHigh: optionalHourly(data, "cloud_cover_high", from, sharedTimes.length)
+        cloudHigh: optionalHourly(data, "cloud_cover_high", from, sharedTimes.length),
+        snowfall: optionalHourly(data, "snowfall", from, sharedTimes.length)
       };
     });
 
@@ -4395,6 +4501,7 @@ function median(values) {
 const HEADLINE_LABEL_NAME = { temperature: "Temp", pressure: "Press", feelsLike: "Feels", sunshine: "Sun" };
 
 const HEADLINE_CELL_ICONS = {
+  snow: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M9 1.5 V16.5 M2.5 5.25 L15.5 12.75 M2.5 12.75 L15.5 5.25"/><path d="M7 3 L9 4.6 L11 3 M7 15 L9 13.4 L11 15"/></svg>',
   // Half sun on the horizon with up/down ticks: sunrise and sunset.
   sun: '<svg viewBox="0 0 18 18" fill="none"><path d="M4.5 12 a4.5 4.5 0 0 1 9 0" stroke="currentColor" stroke-width="1.4"/><line x1="1.5" y1="12" x2="16.5" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M7 15 L9 16.5 L11 15" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 4 L9 2.5 L11 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   // An eye: visibility.
@@ -4700,6 +4807,56 @@ function mergedValueFor(conditionName, day, rollbackDays) {
     return { value, weight: sourceWeight(source, conditionName) };
   });
   return weightedBlend(entries, conditionName);
+}
+
+// The day's snow from the forecasters' own daily figures (plain average,
+// no corrections), for dates beyond the live hourly window.
+function mergedSnowFor(day, rollbackDays) {
+  const sources = eligibleOrFallbackSources("rain").filter(s => realSourceIds().includes(s.id));
+  const depths = [], waters = [];
+  let thenVotes = 0;
+  sources.forEach(source => {
+    const slot = state.realSources[source.id];
+    if (!slot || slot.status !== "ready" || day > 7) return;
+    const idx = realSourceIndexForRollback(source.id, rollbackDays);
+    if (idx === null) return;
+    const byDay = slot.byLeadDay[day];
+    const depth = byDay?.snowDepth?.[idx];
+    const water = byDay?.snowWater?.[idx];
+    if (depth === null || depth === undefined || water === null || water === undefined) return;
+    depths.push(depth);
+    waters.push(water);
+    if (byDay.snowThenRain?.[idx]) thenVotes++;
+  });
+  if (!depths.length) return null;
+  const avg = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
+  return { depth: avg(depths), water: avg(waters), thenRain: thenVotes > depths.length / 2 };
+}
+
+// What the Rain box should show for snow, or null for an ordinary rain
+// box. Hour slider: that one hour. Today (live): the shown window of
+// hours. Other days: the forecasters' daily figures.
+// Returns { depth, rain, thenRain } — depth in mm of snow, rain in mm
+// of rain only.
+function headlineSnowInfo(showHourly) {
+  const h = state.hourly;
+  if (showHourly) {
+    const idx = state.hourIndex;
+    const depth = h.snowDepth?.[idx];
+    if (depth === null || depth === undefined || depth < SNOW_HOUR_MIN_MM) return null;
+    return { depth, rain: h.rainOnly?.[idx] ?? 0, thenRain: false, hour: true };
+  }
+  if (state.rollback === 0 && h.status === "ready" && h.snowWater?.length) {
+    const count = displayWindowHourCount();
+    const summary = snowSummaryFromHours(h.snowWater.slice(0, count), (h.rainOnly || []).slice(0, count), h.temperature.slice(0, count));
+    if (!summary || summary.depth < SNOW_DAY_MIN_MM) return null;
+    return { depth: summary.depth, rain: summary.rain, thenRain: summary.thenRain };
+  }
+  const snow = mergedSnowFor(freshestDayFor(state.rollback), state.rollback);
+  if (!snow || snow.depth < SNOW_DAY_MIN_MM) return null;
+  const total = headlineValueFor("rain");
+  const rain = total === null || total === undefined ? 0 : Math.max(0, total - snow.water);
+  return { depth: snow.depth, rain, thenRain: snow.thenRain };
 }
 
 function headlineValueFor(conditionName) {
@@ -5343,6 +5500,8 @@ function renderHeadline() {
 
     const valueEl = document.createElement("span");
     valueEl.className = "headline-value";
+    let snowInfo = null;
+    let snowThenEl = null;
 
     // Sunshine shows UV as a % while hourly is active during the day —
     // the label needs to reflect that, not Sunshine's usual "hrs" unit.
@@ -5470,6 +5629,22 @@ function renderHeadline() {
           valueEl.classList.add("headline-cloud-icon");
         }
       }
+    } else if (conditionName === "rain" && (snowInfo = headlineSnowInfo(showHourly))) {
+      // Snow due: the Rain box becomes a Snow box, in the same unit as
+      // rain, with any rain (rain only, not the melted snow) beside it.
+      label.textContent = `Snow ${unitLabel("rain")}`;
+      valueEl.textContent = formatSnow(snowInfo.depth);
+      cell.classList.add("headline-cell-snow");
+      if (snowInfo.rain >= RAIN_AFTER_SNOW_MIN_MM) {
+        snowThenEl = document.createElement("span");
+        snowThenEl.className = "headline-snow-then";
+        snowThenEl.textContent = `${snowInfo.thenRain ? "then" : "+"} rain ${formatValue(snowInfo.rain, "rain")}`;
+      }
+    } else if (conditionName === "rain" && showHourly) {
+      // Rain only for the hour — the hour's snow (below the snow
+      // threshold) isn't counted again as rain.
+      const value = state.hourly.rainOnly?.[state.hourIndex] ?? hourlyValueFor("rain");
+      valueEl.textContent = value !== null && value !== undefined ? formatValue(value, "rain") : "–";
     } else if (showHourly) {
       const value = hourlyValueFor(conditionName);
       valueEl.textContent = value !== null ? formatValue(value, conditionName) : "–";
@@ -5513,11 +5688,12 @@ function renderHeadline() {
     const valueRow = document.createElement("div");
     valueRow.className = "headline-value-row";
     valueRow.appendChild(valueEl);
+    if (snowThenEl) valueRow.appendChild(snowThenEl);
 
     const icon = document.createElement("span");
     icon.className = "headline-cell-icon";
     icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = HEADLINE_CELL_ICONS[conditionName] || "";
+    icon.innerHTML = (snowInfo ? HEADLINE_CELL_ICONS.snow : HEADLINE_CELL_ICONS[conditionName]) || "";
 
     const textWrap = document.createElement("div");
     textWrap.className = "headline-cell-text";
@@ -5748,6 +5924,44 @@ function sheetRenderBar(hourTimes, displayValues, color, conditionName) {
     svg.appendChild(sheetSvgEl("rect", { x, y, width: barW, height: Math.max(1, barH), rx: 2, fill: color, opacity: i === 0 ? 1 : 0.72 }));
     return [sheetXFor(i, count), y];
   });
+  return { wrap, svg, pts, extraHeight: 16 };
+}
+
+// Rain chart on a snowy stretch: snow bars (outlined, pale) and rain
+// bars (solid) on ONE axis in the rain unit, plus the temperature as a
+// thin line with 0 °C dashed, so the changeover is visible at a glance.
+// Snow depth is much bigger than rain for the same precipitation, so
+// rain bars look small beside snow — that's honest, not a mistake.
+function sheetRenderSnowRain(hourTimes, rainDisplay, snowDisplay, temps) {
+  const { wrap, svg, count } = sheetBaseSvg(hourTimes);
+  const tops = rainDisplay.map((r, i) => (r ?? 0) + (snowDisplay[i] ?? 0));
+  const { topValue, plotH } = sheetRenderYAxis(svg, 0, Math.max(0.001, ...tops), true, "rain");
+  const barW = (SHEET_W - SHEET_PAD_L - 10) / count * 0.62;
+  const base = SHEET_H - SHEET_PAD_B;
+  const validT = temps.filter(t => t !== null && t !== undefined);
+  const tMin = Math.min(-2, ...validT), tMax = Math.max(2, ...validT);
+  const yT = t => base - ((t - tMin) / (tMax - tMin)) * plotH;
+  const zeroY = yT(0);
+  svg.appendChild(sheetSvgEl("line", { x1: SHEET_PAD_L, x2: SHEET_W - 6, y1: zeroY, y2: zeroY, stroke: "#c0392b", "stroke-width": 0.8, "stroke-dasharray": "3 3", opacity: 0.6 }));
+  const pts = tops.map((_, i) => {
+    const x = sheetXFor(i, count) - barW / 2;
+    const rainH = ((rainDisplay[i] ?? 0) / topValue) * plotH;
+    const snowH = ((snowDisplay[i] ?? 0) / topValue) * plotH;
+    if (rainH > 0) svg.appendChild(sheetSvgEl("rect", { x, y: base - rainH, width: barW, height: Math.max(1, rainH), rx: 2, fill: "#2f6f4f", opacity: i === 0 ? 1 : 0.72 }));
+    if (snowH > 0) svg.appendChild(sheetSvgEl("rect", { x: x + 0.5, y: base - rainH - snowH + 0.5, width: Math.max(0, barW - 1), height: Math.max(1, snowH - 1), rx: 2, fill: "#ffffff", stroke: "#4c7a8a", "stroke-width": 1 }));
+    return [sheetXFor(i, count), base - rainH - snowH];
+  });
+  const tPts = temps.map((t, i) => t === null || t === undefined ? null : [sheetXFor(i, count), yT(t)]).filter(Boolean);
+  if (tPts.length > 1) {
+    svg.appendChild(sheetSvgEl("path", { d: "M" + tPts.map(p => p.join(",")).join(" L"), fill: "none", stroke: "#c0392b", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  }
+  const legend = document.createElement("div");
+  legend.className = "graph-legend";
+  legend.innerHTML =
+    '<span class="graph-legend-item"><span class="graph-legend-swatch" style="background:#fff;border:1px solid #4c7a8a"></span>Snow</span>' +
+    '<span class="graph-legend-item"><span class="graph-legend-swatch" style="background:#2f6f4f"></span>Rain</span>' +
+    '<span class="graph-legend-item"><span class="graph-legend-swatch" style="background:#c0392b"></span>Temp (dashed 0 °C)</span>';
+  wrap.insertBefore(legend, svg);
   return { wrap, svg, pts, extraHeight: 16 };
 }
 
@@ -6148,7 +6362,40 @@ function openHourlySheet(conditionName) {
       const count = Math.min(hourRange, state.hourly.times.length);
       const hourTimes = state.hourly.times.slice(0, count);
 
-      if (conditionName === "rain") {
+      const snowDepths = (state.hourly.snowDepth || []).slice(0, count);
+      const anySnow = conditionName === "rain" && snowDepths.some(d => d !== null && d !== undefined && d >= SNOW_HOUR_MIN_MM);
+      if (anySnow) {
+        // Snow somewhere in the shown hours: snow and rain bars together.
+        sheetTitle.textContent = "Snow and rain";
+        const rainRaw = (state.hourly.rainOnly || []).slice(0, count).map(v => v ?? 0);
+        const snowRaw = snowDepths.map(v => (v !== null && v !== undefined && v >= 0.05) ? v : 0);
+        const rainDisp = rainRaw.map(v => convertForDisplay(v, "rain"));
+        const snowDisp = snowRaw.map(v => convertForDisplay(v, "rain"));
+        const temps = state.hourly.temperature.slice(0, count);
+        const g = sheetRenderSnowRain(hourTimes, rainDisp, snowDisp, temps);
+        sheetBody.appendChild(g.wrap);
+        const u = unitLabel("rain");
+        const readoutLabel = i => {
+          const parts = [];
+          if (snowRaw[i] >= SNOW_HOUR_MIN_MM) parts.push(`${formatSnow(snowRaw[i])}${u} snow`);
+          if (rainRaw[i] >= 0.05) {
+            const word = rainIntensityLabel(rainRaw[i]);
+            parts.push(`${formatConverted(rainDisp[i], "rain")}${u} rain${word && !parts.length ? ` · ${word}` : ""}`);
+          }
+          const t = temps[i];
+          if (t !== null && t !== undefined) parts.push(`${formatValue(t, "temperature")}${unitLabel("temperature")}`);
+          return parts.length ? parts.join(" · ") : "Dry";
+        };
+        attachSheetScrubber({
+          ...g,
+          formatReadout: i => ({ time: sheetClockLabel(hourTimes[i]), value: readoutLabel(i) }),
+          defaultReadout: { time: "Now", value: readoutLabel(0) }
+        });
+        const snowTotal = snowRaw.reduce((a, b) => a + b, 0);
+        const rainTotal = rainRaw.reduce((a, b) => a + b, 0);
+        sheetFootnote.textContent =
+          `Across shown ${count}h: snow ${formatSnow(snowTotal)}${u}, rain ${formatValue(rainTotal, "rain")}${u}. Snow depth is Cloude's own estimate from the temperature, uncorrected.`;
+      } else if (conditionName === "rain") {
         const raw = state.hourly.precipitation.slice(0, count);
         const display = raw.map(v => convertForDisplay(v, "rain"));
         const g = sheetRenderBar(hourTimes, display, "#2f6f4f", "rain");

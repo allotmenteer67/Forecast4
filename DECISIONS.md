@@ -262,6 +262,17 @@ at night, sometimes with poor signal.
 - First run already found: the rain "actual" (Open-Meteo's archive) for TA6 was well under the EA gauges on 15, 19 and 20 Nov (5 vs 10.4, 5.8 vs 15.9, 0.3 vs 3.7 mm). Every rain correction learns against that archive figure. Not acted on yet.
 - Used occasionally, not as rules: an edge-case pass on a calculation (zero, blank, negative, first-ever day, midnight and clock changes, one source wildly out), and a fresh separate review of a bigger change before it goes live. The user asks, or Claude suggests one for a big or risky change.
 
+## Snow (6 Dec 2026, v175)
+- The Rain box turns into a Snow box when snow is due (about 0.5 cm in the day, or about 1 mm in an hour on the hour slider). Passive only: a light outline and a snowflake, never an alert, banner or notification. No flood warnings anywhere.
+- Snow is shown in the same unit as rain (mm or in), as asked. No separate snow unit.
+- Any rain that day sits beside the snow figure in small type: "then rain 7.0" when the rain comes after the snow, "+ rain" otherwise. On the same line, so the box is never taller than an ordinary one.
+- The rain figure on a snowy day is rain only. Open-Meteo's precipitation includes the melted snow; counting it as rain too would double count.
+- Snow depth is Cloude's own estimate: Open-Meteo's snowfall (fixed 7 cm snow = 10 mm water) is turned back into water, then into depth at a temperature-based ratio: about 6:1 just above 0 °C, 7:1 at 0 °C, 9:1 at -2 °C, 12:1 at -5 °C, 16:1 at -10 °C, 20:1 at -15 °C and colder. Plain average of the forecasters, no FFV corrections (no reliable snow record to learn from; rain gauges don't measure snow properly).
+- Worked out hour by hour, so a changeover shows on the hour slider. The tap-for-detail chart becomes "Snow and rain": snow bars (outlined) and rain bars (solid) on one axis in the rain unit, with the temperature line and 0 °C dashed.
+- Days beyond the live hourly window use each forecaster's daily snow from the previous-runs data.
+- Not shown: water content of the snow (a slow thaw isn't a flood risk worth flagging), forecaster agreement ("6/9"), ensemble probability (too many requests).
+- Unchanged: FFV learning, accuracy scoring and the My Plot feed still use total precipitation (melted snow does water the plot). Travel page not yet done.
+
 ## Travel page (agreed 26 Nov 2026, built v167)
 
 Simplified worldwide weather on its own page (travel.html, travel.js, travel-fields.js, travel-map.js, airquality.js), so the UK front page and its machinery are untouched. Tests: travel_* and air_quality_* in tests/run_tests.py.
