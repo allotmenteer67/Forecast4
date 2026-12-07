@@ -1,631 +1,651 @@
 {
- "checkedAt": "2026-11-30T16:02:42.795Z",
+ "checkedAt": "2026-12-07T16:04:09.578Z",
  "ok": false,
  "flags": [
   {
-   "area": "SA62",
-   "date": "2026-11-28",
+   "area": "CM7",
+   "date": "2026-12-03",
    "condition": "rain",
-   "text": "SA62 Sat 28 Nov: rain forecast 13.8 mm, actual 8.7 mm"
+   "text": "CM7 Thu 3 Dec: rain forecast 2.2 mm, actual 7.7 mm"
+  },
+  {
+   "area": "CM7",
+   "source": "cma",
+   "condition": "temperature",
+   "text": "CM7: cma temperature off by 2.1 °C a day on average this week, against 0.5 for the rest"
+  },
+  {
+   "area": "TA7",
+   "date": "2026-11-30",
+   "condition": "rain",
+   "text": "TA7 Mon 30 Nov: rain forecast 4.3 mm, actual 10.6 mm"
   },
   {
    "area": "TA6",
-   "date": "2026-11-28",
+   "date": "2026-12-01",
    "condition": "rain",
-   "text": "TA6 Sat 28 Nov: the rain \"actual\" (20.2 mm) disagrees with the EA gauges (11.2 mm)"
+   "text": "TA6 Tue 1 Dec: rain forecast 3.4 mm, actual 9.5 mm"
+  },
+  {
+   "area": "TA6",
+   "date": "2026-12-01",
+   "condition": "rain",
+   "text": "TA6 Tue 1 Dec: the rain \"actual\" (9.5 mm) disagrees with the EA gauges (2.6 mm)"
   }
  ],
  "areas": {
   "CM7": {
    "days": [
     {
-     "date": "2026-11-23",
+     "date": "2026-11-30",
+     "rain": {
+      "forecast": 1.8,
+      "actual": 1.6
+     },
+     "temperature": {
+      "forecast": 9.2,
+      "actual": 9
+     },
+     "wind": {
+      "forecast": 16.6,
+      "actual": 15.5
+     }
+    },
+    {
+     "date": "2026-12-01",
+     "rain": {
+      "forecast": 3.5,
+      "actual": 0.8
+     },
+     "temperature": {
+      "forecast": 11.6,
+      "actual": 11.2
+     },
+     "wind": {
+      "forecast": 17.2,
+      "actual": 17.3
+     }
+    },
+    {
+     "date": "2026-12-02",
+     "rain": {
+      "forecast": 13.4,
+      "actual": 14.3
+     },
+     "temperature": {
+      "forecast": 10.9,
+      "actual": 11
+     },
+     "wind": {
+      "forecast": 16,
+      "actual": 15.6
+     }
+    },
+    {
+     "date": "2026-12-03",
+     "rain": {
+      "forecast": 2.2,
+      "actual": 7.7,
+      "miss": true
+     },
+     "temperature": {
+      "forecast": 9.2,
+      "actual": 9.6
+     },
+     "wind": {
+      "forecast": 12.1,
+      "actual": 14
+     }
+    },
+    {
+     "date": "2026-12-04",
+     "rain": {
+      "forecast": 0.3,
+      "actual": 0.9
+     },
+     "temperature": {
+      "forecast": 9.2,
+      "actual": 9.8
+     },
+     "wind": {
+      "forecast": 6.6,
+      "actual": 6.6
+     }
+    },
+    {
+     "date": "2026-12-05",
      "rain": {
       "forecast": 0.1,
-      "actual": 0.5
-     },
-     "temperature": {
-      "forecast": 3.8,
-      "actual": 3.5
-     },
-     "wind": {
-      "forecast": 10,
-      "actual": 10.8
-     }
-    },
-    {
-     "date": "2026-11-24",
-     "rain": {
-      "forecast": 0,
       "actual": 0.1
      },
      "temperature": {
-      "forecast": 3.2,
-      "actual": 2.7
+      "forecast": 7.9,
+      "actual": 8.2
      },
      "wind": {
-      "forecast": 12.8,
-      "actual": 12.6
+      "forecast": 5.6,
+      "actual": 7.1
      }
     },
     {
-     "date": "2026-11-25",
+     "date": "2026-12-06",
      "rain": {
-      "forecast": 0,
+      "forecast": 0.1,
       "actual": 0.1
      },
      "temperature": {
-      "forecast": 3.9,
-      "actual": 4
+      "forecast": 7.5,
+      "actual": 8.6
      },
      "wind": {
-      "forecast": 12.7,
-      "actual": 14.2
-     }
-    },
-    {
-     "date": "2026-11-26",
-     "rain": {
-      "forecast": 0,
-      "actual": 0
-     },
-     "temperature": {
-      "forecast": 3.1,
-      "actual": 3.3
-     },
-     "wind": {
-      "forecast": 9.6,
-      "actual": 10.8
-     }
-    },
-    {
-     "date": "2026-11-27",
-     "rain": {
-      "forecast": 0,
-      "actual": 0
-     },
-     "temperature": {
-      "forecast": 2.3,
-      "actual": 2.6
-     },
-     "wind": {
-      "forecast": 12.6,
-      "actual": 12.6
-     }
-    },
-    {
-     "date": "2026-11-28",
-     "rain": {
-      "forecast": 4.4,
-      "actual": 6.4
-     },
-     "temperature": {
-      "forecast": 5.7,
+      "forecast": 3.5,
       "actual": 6.1
-     },
-     "wind": {
-      "forecast": 16.4,
-      "actual": 15.7
-     }
-    },
-    {
-     "date": "2026-11-29",
-     "rain": {
-      "forecast": 1.6,
-      "actual": 3.9
-     },
-     "temperature": {
-      "forecast": 7,
-      "actual": 8
-     },
-     "wind": {
-      "forecast": 9.4,
-      "actual": 8.8
      }
     }
    ],
    "sourceAverageError": {
     "metoffice": {
-     "rain": 0.69,
-     "temperature": 0.64,
-     "wind": 0.86
-    },
-    "ecmwf": {
-     "rain": 0.9,
-     "temperature": 0.37,
+     "rain": 1.53,
+     "temperature": 0.5,
      "wind": 0.69
     },
+    "ecmwf": {
+     "rain": 1.85,
+     "temperature": 0.23,
+     "wind": 0.56
+    },
     "gfs": {
-     "rain": 0.99,
-     "temperature": 0.48,
-     "wind": 0.73
+     "rain": 2.76,
+     "temperature": 0.55,
+     "wind": 1.58
     },
     "icon": {
-     "rain": 0.78,
-     "temperature": 0.45,
-     "wind": 0.57
-    },
-    "gem": {
-     "rain": 0.59,
-     "temperature": 0.29,
-     "wind": 0.89
-    },
-    "meteofrance": {
-     "rain": 0.97,
-     "temperature": 0.53,
-     "wind": 1.86
-    },
-    "jma": {
-     "rain": 0.92,
-     "temperature": 0.29,
+     "rain": 2.44,
+     "temperature": 0.41,
      "wind": 1.18
     },
+    "gem": {
+     "rain": 0.91,
+     "temperature": 0.67,
+     "wind": 1.27
+    },
+    "meteofrance": {
+     "rain": 1.54,
+     "temperature": 0.33,
+     "wind": 1.77
+    },
+    "jma": {
+     "rain": 1.99,
+     "temperature": 0.53,
+     "wind": 2.5
+    },
     "cma": {
-     "rain": 0.7,
-     "temperature": 0.47,
-     "wind": 1.2
+     "rain": 3.12,
+     "temperature": 2.11,
+     "wind": 1.75
     }
    }
   },
   "SA62": {
    "days": [
     {
-     "date": "2026-11-23",
+     "date": "2026-11-30",
      "rain": {
-      "forecast": 3.2,
-      "actual": 4.5
+      "forecast": 15.4,
+      "actual": 13.1
      },
      "temperature": {
-      "forecast": 7.2,
-      "actual": 7.1
+      "forecast": 11.9,
+      "actual": 12.1
      },
      "wind": {
-      "forecast": 18.2,
-      "actual": 19.2
+      "forecast": 28.2,
+      "actual": 26.9
      }
     },
     {
-     "date": "2026-11-24",
+     "date": "2026-12-01",
      "rain": {
-      "forecast": 30,
-      "actual": 33.1
+      "forecast": 17,
+      "actual": 19.7
      },
      "temperature": {
-      "forecast": 9.4,
-      "actual": 9.1
+      "forecast": 12.9,
+      "actual": 13.3
      },
      "wind": {
-      "forecast": 24.3,
-      "actual": 24.7
+      "forecast": 26.6,
+      "actual": 24.5
      }
     },
     {
-     "date": "2026-11-25",
+     "date": "2026-12-02",
      "rain": {
-      "forecast": 0.1,
+      "forecast": 7.9,
+      "actual": 13.7
+     },
+     "temperature": {
+      "forecast": 9.3,
+      "actual": 9.2
+     },
+     "wind": {
+      "forecast": 17.6,
+      "actual": 17
+     }
+    },
+    {
+     "date": "2026-12-03",
+     "rain": {
+      "forecast": 0,
       "actual": 0
      },
      "temperature": {
-      "forecast": 4.1,
-      "actual": 3.8
+      "forecast": 6.1,
+      "actual": 5.5
      },
      "wind": {
       "forecast": 11.2,
-      "actual": 13.2
+      "actual": 11.2
      }
     },
     {
-     "date": "2026-11-26",
+     "date": "2026-12-04",
      "rain": {
-      "forecast": 1.6,
-      "actual": 3.2
+      "forecast": 1.1,
+      "actual": 0.5
      },
      "temperature": {
-      "forecast": 4.2,
-      "actual": 4.1
+      "forecast": 8.4,
+      "actual": 9
      },
      "wind": {
-      "forecast": 19.8,
-      "actual": 18.8
-     }
-    },
-    {
-     "date": "2026-11-27",
-     "rain": {
-      "forecast": 9.4,
+      "forecast": 13.9,
       "actual": 13.9
-     },
-     "temperature": {
-      "forecast": 7.3,
-      "actual": 7.4
-     },
-     "wind": {
-      "forecast": 20.7,
-      "actual": 21
      }
     },
     {
-     "date": "2026-11-28",
+     "date": "2026-12-05",
      "rain": {
-      "forecast": 13.8,
-      "actual": 8.7,
-      "miss": true
+      "forecast": 1.1,
+      "actual": 0.5
      },
      "temperature": {
-      "forecast": 8,
-      "actual": 8.5
+      "forecast": 10,
+      "actual": 10.8
      },
      "wind": {
-      "forecast": 24.3,
-      "actual": 24.2
+      "forecast": 11.9,
+      "actual": 12.9
      }
     },
     {
-     "date": "2026-11-29",
+     "date": "2026-12-06",
      "rain": {
-      "forecast": 2.6,
-      "actual": 3.3
+      "forecast": 0.2,
+      "actual": 0
      },
      "temperature": {
-      "forecast": 9.1,
-      "actual": 9.5
+      "forecast": 9.3,
+      "actual": 9.9
      },
      "wind": {
-      "forecast": 18.6,
-      "actual": 18.9
+      "forecast": 10.1,
+      "actual": 9.8
      }
     }
    ],
    "sourceAverageError": {
     "metoffice": {
-     "rain": 2.78,
-     "temperature": 0.74,
-     "wind": 1.82
+     "rain": 1.18,
+     "temperature": 0.63,
+     "wind": 1.73
     },
     "ecmwf": {
-     "rain": 0.99,
-     "temperature": 0.37,
-     "wind": 0.79
-    },
-    "gfs": {
-     "rain": 4.86,
-     "temperature": 0.45,
-     "wind": 2.32
-    },
-    "icon": {
-     "rain": 3.6,
-     "temperature": 0.23,
-     "wind": 1.52
-    },
-    "gem": {
-     "rain": 2.35,
-     "temperature": 0.4,
+     "rain": 2.52,
+     "temperature": 0.3,
      "wind": 1.49
     },
+    "gfs": {
+     "rain": 2.55,
+     "temperature": 0.6,
+     "wind": 1.11
+    },
+    "icon": {
+     "rain": 2.55,
+     "temperature": 0.37,
+     "wind": 1.57
+    },
+    "gem": {
+     "rain": 1.42,
+     "temperature": 0.59,
+     "wind": 1.97
+    },
     "meteofrance": {
-     "rain": 2.86,
-     "temperature": 0.54,
-     "wind": 1.82
+     "rain": 2.63,
+     "temperature": 0.52,
+     "wind": 2.04
     },
     "jma": {
-     "rain": 3.26,
-     "temperature": 0.48,
-     "wind": 1.64
+     "rain": 1.17,
+     "temperature": 0.66,
+     "wind": 1.08
     },
     "cma": {
-     "rain": 5.77,
-     "temperature": 0.24,
-     "wind": 1.35
+     "rain": 3.7,
+     "temperature": 0.57,
+     "wind": 2.57
     }
    }
   },
   "TA7": {
    "days": [
     {
-     "date": "2026-11-23",
+     "date": "2026-11-30",
      "rain": {
-      "forecast": 2.6,
-      "actual": 0
-     },
-     "temperature": {
-      "forecast": 6.1,
-      "actual": 5.9
-     },
-     "wind": {
-      "forecast": 12.4,
-      "actual": 13.4
-     }
-    },
-    {
-     "date": "2026-11-24",
-     "rain": {
-      "forecast": 1.9,
-      "actual": 0.8
-     },
-     "temperature": {
-      "forecast": 9,
-      "actual": 9
-     },
-     "wind": {
-      "forecast": 17.4,
-      "actual": 17.1
-     }
-    },
-    {
-     "date": "2026-11-25",
-     "rain": {
-      "forecast": 0,
-      "actual": 0
-     },
-     "temperature": {
-      "forecast": 4.4,
-      "actual": 4.8
-     },
-     "wind": {
-      "forecast": 11.3,
-      "actual": 12.7
-     }
-    },
-    {
-     "date": "2026-11-26",
-     "rain": {
-      "forecast": 0,
-      "actual": 0
-     },
-     "temperature": {
       "forecast": 4.3,
-      "actual": 5.5
-     },
-     "wind": {
-      "forecast": 10,
-      "actual": 11.5
-     }
-    },
-    {
-     "date": "2026-11-27",
-     "rain": {
-      "forecast": 7.8,
-      "actual": 5
+      "actual": 10.6,
+      "miss": true
      },
      "temperature": {
-      "forecast": 7.6,
-      "actual": 7.3
-     },
-     "wind": {
-      "forecast": 13.2,
-      "actual": 14.3
-     }
-    },
-    {
-     "date": "2026-11-28",
-     "rain": {
-      "forecast": 8.1,
-      "actual": 11.1
-     },
-     "temperature": {
-      "forecast": 9.8,
-      "actual": 10.9
+      "forecast": 10.2,
+      "actual": 10.1
      },
      "wind": {
       "forecast": 20.4,
-      "actual": 19.8
+      "actual": 19
      }
     },
     {
-     "date": "2026-11-29",
+     "date": "2026-12-01",
      "rain": {
-      "forecast": 0.1,
-      "actual": 0.3
+      "forecast": 2.6,
+      "actual": 3.3
      },
      "temperature": {
-      "forecast": 7.8,
-      "actual": 7.5
+      "forecast": 13.6,
+      "actual": 13.4
      },
      "wind": {
-      "forecast": 10.6,
-      "actual": 11.4
+      "forecast": 18.9,
+      "actual": 16.6
+     }
+    },
+    {
+     "date": "2026-12-02",
+     "rain": {
+      "forecast": 9.4,
+      "actual": 14.8
+     },
+     "temperature": {
+      "forecast": 10.8,
+      "actual": 10.5
+     },
+     "wind": {
+      "forecast": 16.2,
+      "actual": 16.2
+     }
+    },
+    {
+     "date": "2026-12-03",
+     "rain": {
+      "forecast": 0.2,
+      "actual": 0
+     },
+     "temperature": {
+      "forecast": 7.7,
+      "actual": 7.2
+     },
+     "wind": {
+      "forecast": 9.3,
+      "actual": 8.6
+     }
+    },
+    {
+     "date": "2026-12-04",
+     "rain": {
+      "forecast": 0.2,
+      "actual": 0.1
+     },
+     "temperature": {
+      "forecast": 9.4,
+      "actual": 9.9
+     },
+     "wind": {
+      "forecast": 8.1,
+      "actual": 8.5
+     }
+    },
+    {
+     "date": "2026-12-05",
+     "rain": {
+      "forecast": 0.1,
+      "actual": 0
+     },
+     "temperature": {
+      "forecast": 9.7,
+      "actual": 9.8
+     },
+     "wind": {
+      "forecast": 6.7,
+      "actual": 8.5
+     }
+    },
+    {
+     "date": "2026-12-06",
+     "rain": {
+      "forecast": 0,
+      "actual": 0
+     },
+     "temperature": {
+      "forecast": 8.1,
+      "actual": 8.7
+     },
+     "wind": {
+      "forecast": 5.8,
+      "actual": 5.8
      }
     }
    ],
    "sourceAverageError": {
     "metoffice": {
-     "rain": 1.38,
-     "temperature": 0.5,
-     "wind": 0.98
+     "rain": 2.88,
+     "temperature": 0.9,
+     "wind": 0.86
     },
     "ecmwf": {
-     "rain": 1.4,
-     "temperature": 0.48,
-     "wind": 0.66
+     "rain": 2.35,
+     "temperature": 0.25,
+     "wind": 1.14
     },
     "gfs": {
-     "rain": 0.66,
-     "temperature": 0.86,
-     "wind": 1.37
+     "rain": 2.55,
+     "temperature": 0.52,
+     "wind": 2.22
     },
     "icon": {
-     "rain": 1.59,
-     "temperature": 0.33,
-     "wind": 1.71
+     "rain": 1.62,
+     "temperature": 0.39,
+     "wind": 1.46
     },
     "gem": {
-     "rain": 1.57,
-     "temperature": 1.03,
-     "wind": 1.29
+     "rain": 1.29,
+     "temperature": 0.61,
+     "wind": 1.41
     },
     "meteofrance": {
-     "rain": 1.97,
-     "temperature": 0.81,
-     "wind": 1.52
+     "rain": 2.85,
+     "temperature": 0.67,
+     "wind": 1.15
     },
     "jma": {
-     "rain": 1.7,
-     "temperature": 0.83,
-     "wind": 1.38
+     "rain": 1.44,
+     "temperature": 0.9,
+     "wind": 2.3
     },
     "cma": {
-     "rain": 1.66,
-     "temperature": 0.79,
-     "wind": 1.24
+     "rain": 1.16,
+     "temperature": 1.23,
+     "wind": 0.97
     }
    }
   },
   "TA6": {
    "days": [
     {
-     "date": "2026-11-22",
+     "date": "2026-11-29",
      "rain": {
-      "forecast": 18.9,
-      "actual": 13.4
+      "forecast": 0.1,
+      "actual": 0.1
      },
      "temperature": {
-      "forecast": 7.2,
-      "actual": 7.1
+      "forecast": 7.1,
+      "actual": 7.8
      },
      "wind": {
-      "forecast": 15.8,
-      "actual": 15.5
+      "forecast": 11.1,
+      "actual": 12.3
      },
-     "gaugeRain": 10.1
+     "gaugeRain": 0.3
     },
     {
-     "date": "2026-11-23",
+     "date": "2026-11-30",
      "rain": {
-      "forecast": 3.2,
-      "actual": 0.5
+      "forecast": 5.3,
+      "actual": 7.3
      },
      "temperature": {
-      "forecast": 6.2,
-      "actual": 6.1
+      "forecast": 9.9,
+      "actual": 10.2
      },
      "wind": {
-      "forecast": 10.6,
-      "actual": 11.9
+      "forecast": 21.1,
+      "actual": 21.4
+     },
+     "gaugeRain": 9.8
+    },
+    {
+     "date": "2026-12-01",
+     "rain": {
+      "forecast": 3.4,
+      "actual": 9.5,
+      "miss": true
+     },
+     "temperature": {
+      "forecast": 13,
+      "actual": 12.8
+     },
+     "wind": {
+      "forecast": 19.9,
+      "actual": 18.8
+     },
+     "gaugeRain": 2.6,
+     "gaugeDisagrees": true
+    },
+    {
+     "date": "2026-12-02",
+     "rain": {
+      "forecast": 9.1,
+      "actual": 10.7
+     },
+     "temperature": {
+      "forecast": 10.2,
+      "actual": 9.7
+     },
+     "wind": {
+      "forecast": 17.2,
+      "actual": 16.8
+     },
+     "gaugeRain": 14.2
+    },
+    {
+     "date": "2026-12-03",
+     "rain": {
+      "forecast": 0.3,
+      "actual": 0
+     },
+     "temperature": {
+      "forecast": 7,
+      "actual": 6.7
+     },
+     "wind": {
+      "forecast": 9.5,
+      "actual": 9.3
      },
      "gaugeRain": 0.1
     },
     {
-     "date": "2026-11-24",
+     "date": "2026-12-04",
      "rain": {
-      "forecast": 2.4,
-      "actual": 2
+      "forecast": 0.3,
+      "actual": 0.1
      },
      "temperature": {
-      "forecast": 8.5,
-      "actual": 8.5
+      "forecast": 8.9,
+      "actual": 9.4
      },
      "wind": {
-      "forecast": 16.7,
-      "actual": 16
+      "forecast": 7.2,
+      "actual": 8.3
      },
-     "gaugeRain": 1
+     "gaugeRain": 0.1
     },
     {
-     "date": "2026-11-25",
-     "rain": {
-      "forecast": 0,
-      "actual": 0
-     },
-     "temperature": {
-      "forecast": 4,
-      "actual": 4.3
-     },
-     "wind": {
-      "forecast": 11,
-      "actual": 10.7
-     },
-     "gaugeRain": 0
-    },
-    {
-     "date": "2026-11-26",
+     "date": "2026-12-05",
      "rain": {
       "forecast": 0.1,
       "actual": 0
      },
      "temperature": {
-      "forecast": 3.8,
-      "actual": 4.7
-     },
-     "wind": {
-      "forecast": 8.3,
+      "forecast": 9.5,
       "actual": 9.3
      },
-     "gaugeRain": 0
-    },
-    {
-     "date": "2026-11-27",
-     "rain": {
-      "forecast": 6.8,
-      "actual": 6.7
-     },
-     "temperature": {
-      "forecast": 7.9,
-      "actual": 7.1
-     },
      "wind": {
-      "forecast": 11.9,
-      "actual": 12.4
+      "forecast": 6.1,
+      "actual": 6.9
      },
-     "gaugeRain": 5.5
-    },
-    {
-     "date": "2026-11-28",
-     "rain": {
-      "forecast": 10.4,
-      "actual": 20.2
-     },
-     "temperature": {
-      "forecast": 9.3,
-      "actual": 9
-     },
-     "wind": {
-      "forecast": 19.8,
-      "actual": 20.3
-     },
-     "gaugeRain": 11.2,
-     "gaugeDisagrees": true
+     "gaugeRain": 0.1
     }
    ],
    "sourceAverageError": {
     "metoffice": {
-     "rain": 3.1,
-     "temperature": 0.41,
-     "wind": 0.6
+     "rain": 2.41,
+     "temperature": 1.07,
+     "wind": 0.83
     },
     "ecmwf": {
-     "rain": 2.03,
-     "temperature": 0.43,
-     "wind": 0.99
+     "rain": 1.83,
+     "temperature": 0.23,
+     "wind": 0.64
     },
     "gfs": {
-     "rain": 2.63,
-     "temperature": 0.74,
-     "wind": 1.32
+     "rain": 1.69,
+     "temperature": 0.57,
+     "wind": 1.53
     },
     "icon": {
-     "rain": 3.56,
-     "temperature": 0.5,
-     "wind": 1.29
+     "rain": 1.55,
+     "temperature": 0.35,
+     "wind": 0.82
     },
     "gem": {
-     "rain": 3.33,
-     "temperature": 0.84,
-     "wind": 0.93
+     "rain": 1.83,
+     "temperature": 0.79,
+     "wind": 1.07
     },
     "meteofrance": {
-     "rain": 3.43,
-     "temperature": 0.68,
-     "wind": 2.38
+     "rain": 1.86,
+     "temperature": 0.67,
+     "wind": 2.18
     },
     "jma": {
-     "rain": 3.1,
-     "temperature": 0.5,
-     "wind": 0.97
+     "rain": 1,
+     "temperature": 0.59,
+     "wind": 1.3
     },
     "cma": {
-     "rain": 3.82,
-     "temperature": 0.6,
-     "wind": 0.59
+     "rain": 1.75,
+     "temperature": 0.98,
+     "wind": 1.08
     }
    }
   }
