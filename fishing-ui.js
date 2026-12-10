@@ -337,6 +337,7 @@ function renderFishingCurve(points, epochIso, nowHours, startHours, endHours, lo
   });
 
   let lastDay = null;
+  let lastLabel = null, lastLabelX = -Infinity;
   for (let h = startHours; h <= endHours; h += 1) {
     const when = new Date(Date.parse(epochIso) + h * 3600000);
     const dayKey = when.toDateString();
@@ -344,8 +345,14 @@ function renderFishingCurve(points, epochIso, nowHours, startHours, endHours, lo
       lastDay = dayKey;
       const x = xFor(h);
       svg.appendChild(sheetSvgEl("line", { x1: x, x2: x, y1: padT, y2: padT + plotH, class: "graph-gridline", "stroke-dasharray": "2 3" }));
+      // The chart starts part-way through a day, so its first label can
+      // land right next to the following midnight's ("10 Thu" running
+      // into "11 Fri" late in the evening). If two labels would be that
+      // close, the earlier, partial day's label gives way.
+      if (lastLabel && x - lastLabelX < 56) lastLabel.remove();
       const label = svg.appendChild(sheetSvgEl("text", { x: x + 4, y: padT + plotH + 20, class: "graph-axis-label", "text-anchor": "start" }));
       label.textContent = when.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+      lastLabel = label; lastLabelX = x;
     }
   }
 

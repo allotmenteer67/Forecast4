@@ -262,6 +262,11 @@ at night, sometimes with poor signal.
 - First run already found: the rain "actual" (Open-Meteo's archive) for TA6 was well under the EA gauges on 15, 19 and 20 Nov (5 vs 10.4, 5.8 vs 15.9, 0.3 vs 3.7 mm). Every rain correction learns against that archive figure. Not acted on yet.
 - Used occasionally, not as rules: an edge-case pass on a calculation (zero, blank, negative, first-ever day, midnight and clock changes, one source wildly out), and a fresh separate review of a bigger change before it goes live. The user asks, or Claude suggests one for a big or risky change.
 
+## Tide and fishing speed, fishing band style (10 Dec 2026, v176)
+- Bug: opening Fishing took ~9-10 s and Tide ~2 s. Every chart point re-scanned the tide curve minute by minute for nearby highs and lows (fishing's springs/neaps score scanned a whole month per point: ~6 million tide calculations). findTideExtremes now works the highs and lows out once per fit on a fixed 2-minute grid and reuses them. Now ~0.15 s for Tide, ~0.1 s plus any forecast download for Fishing. Same times and heights as before.
+- The fishing band ("Excellent now") is plain bold text in the band's colour, no pale pill behind it: the green surround looked odd on the chosen card colours.
+- Fishing chart: when the first (part-day) date label would overlap the next midnight's, the first one is dropped.
+
 ## Snow (6 Dec 2026, v175)
 - The Rain box turns into a Snow box when snow is due (about 0.5 cm in the day, or about 1 mm in an hour on the hour slider). Passive only: a light outline and a snowflake, never an alert, banner or notification. No flood warnings anywhere.
 - Snow is shown in the same unit as rain (mm or in), as asked. No separate snow unit.

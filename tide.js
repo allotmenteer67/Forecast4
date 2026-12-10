@@ -194,33 +194,64 @@ function predictTideLevel(fit, hours) {
 // Finds local highs/lows by sampling densely and keeping sign changes in
 // the slope — plenty precise for a semidiurnal signal at this sample
 // rate, no need for anything more exact than that.
-function findTideExtremes(fit, startHours, endHours) {
-  const stepHours = 1 / 30; // 2-minute steps
+// Highs and lows of the fitted curve between two times.
+//
+// Dec 2026: this used to rescan the curve minute by minute on every
+// call. Tide and Fishing call it once per point on their charts (the
+// place correction needs the gauge's highs/lows around each point, and
+// fishing's spring/neap score needs a whole month of them), so opening
+// Fishing ran about six million tide calculations — 8-10 seconds on a
+// phone — and Tide about 2 seconds. Now the highs and lows for a fit
+// are worked out once over a generous stretch and reused: each call
+// just picks out the ones in its window. The scan uses one fixed
+// 2-minute grid (counted from the fit's own epoch), so every caller
+// sees exactly the same events whatever window it asks for.
+const TIDE_EXTREME_STEP_HOURS = 1 / 30; // 2-minute steps
+const TIDE_EXTREME_PAD_HOURS = 3 * 24;  // scan a little beyond what's asked, so neighbouring calls hit the cache
+const TIDE_EXTREME_MAX_SPAN_HOURS = 150 * 24; // never grow one cached scan beyond this
+const tideExtremesCache = new WeakMap(); // fit -> { start, end, events }
+
+function scanTideExtremes(fit, startHours, endHours) {
+  const step = TIDE_EXTREME_STEP_HOURS;
   const events = [];
-  let prevLevel = predictTideLevel(fit, startHours);
+  const i0 = Math.floor(startHours / step), i1 = Math.ceil(endHours / step);
+  let prevLevel = predictTideLevel(fit, i0 * step);
   let prevSlope = null;
-  for (let h = startHours + stepHours; h <= endHours; h += stepHours) {
+  for (let i = i0 + 1; i <= i1; i++) {
+    const h = i * step;
     const level = predictTideLevel(fit, h);
     const slope = level - prevLevel;
     if (prevSlope !== null && slope !== 0 && prevSlope !== 0 && (slope > 0) !== (prevSlope > 0)) {
       events.push({
-        hours: h - stepHours / 2,
-        level: predictTideLevel(fit, h - stepHours / 2),
+        hours: h - step / 2,
+        level: predictTideLevel(fit, h - step / 2),
         type: prevSlope > 0 ? "high" : "low"
       });
     }
     prevLevel = level;
     prevSlope = slope;
   }
-  return events;
+  return { start: i0 * step, end: i1 * step, events };
 }
 
-// ---- TFV (Tidal Fudge Value) — learned correction against this
-// station's OWN observed reading, recency-weighted the same way FFV is
-// (~30-day effective memory) — see the session addendum for the bug
-// found and fixed in this session (reused FFV's daily-sample alpha
-// unchanged, which gave TFV a real memory of ~8 hours instead of 30
-// days at tide's 15-minute sampling rate).
+function findTideExtremes(fit, startHours, endHours) {
+  if (!fit || typeof fit !== "object") return scanTideExtremes(fit, startHours, endHours).events;
+  // The first and last grid steps of a scan can't see a turn, so a
+  // cached scan only counts as covering what lies a step inside it.
+  const inside = (c, a, b) => c && a >= c.start + TIDE_EXTREME_STEP_HOURS && b <= c.end - TIDE_EXTREME_STEP_HOURS;
+  let cached = tideExtremesCache.get(fit);
+  if (!inside(cached, startHours, endHours)) {
+    let from = startHours - TIDE_EXTREME_PAD_HOURS, to = endHours + TIDE_EXTREME_PAD_HOURS;
+    if (cached && Math.max(to, cached.end) - Math.min(from, cached.start) <= TIDE_EXTREME_MAX_SPAN_HOURS) {
+      from = Math.min(from, cached.start);
+      to = Math.max(to, cached.end);
+    }
+    cached = scanTideExtremes(fit, from, to);
+    tideExtremesCache.set(fit, cached);
+  }
+  return cached.events.filter(e => e.hours > startHours && e.hours <= endHours);
+}
+
 const TIDE_FUDGE_ALPHA = 2 / (30 * 96 + 1); // 30 days at 15-min samples
 
 function applyTideFudge(level, fudge) {

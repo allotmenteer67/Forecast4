@@ -638,7 +638,12 @@
 // when snow is due (same unit as rain, rain-only figure beside it), the
 // rain detail chart shows snow and rain bars with the temperature, and
 // snow depth is Cloude's own estimate from the temperature.
-const SHELL_CACHE_NAME = "cloude-shell-v175";
+// Bumped to v176: tide and fishing screens open fast again (10 Dec 2026)
+// — highs and lows worked out once per tide fit and reused, instead of
+// rescanned for every chart point (fishing took ~9 s, tide ~2 s). Also
+// the fishing band is plain coloured text (no green pill) and the
+// fishing chart's first day label gives way when it would overlap.
+const SHELL_CACHE_NAME = "cloude-shell-v176";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

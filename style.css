@@ -684,19 +684,23 @@ header p {
   flex-wrap: wrap;
 }
 
+/* Dec 2026: the band used to sit in a pale coloured pill, which looked
+   odd against the card colours you can pick (a green surround on a
+   lavender card). Now it's plain text in the band's colour on the
+   card's own background, like the tide card's times. */
 .fishing-band {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 13px;
+  padding: 0;
+  background: none;
+  font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
 }
-.fishing-band-poor { background: #f6dad4; color: #9c3b2c; }
-.fishing-band-fair { background: #faedc7; color: #8a6d1f; }
-.fishing-band-good { background: #dcefe0; color: #2f6f4f; }
-.fishing-band-excellent { background: #cdeadb; color: #1f5c3d; }
+.fishing-band-poor { color: #9c3b2c; }
+.fishing-band-fair { color: #8a6d1f; }
+.fishing-band-good { color: #2f6f4f; }
+.fishing-band-excellent { color: #1f5c3d; }
 
 .fishing-factor-group {
   margin-top: 10px;
