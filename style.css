@@ -3576,3 +3576,37 @@ footer {
   font-weight: 600;
   color: var(--accent-muted);
 }
+
+/* ---- Cloud view (Dec 2026) ----
+   Layered sky pictures, four to a row; touch one for its likely cloud
+   type and total cover in the readout bar above. */
+.cloud-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+.cloud-tile {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cloud-tile svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+.cloud-tile.is-selected svg { outline-color: var(--accent-muted); }
+.cloud-tile-time { font-size: 10px; color: #6b7d70; white-space: nowrap; }

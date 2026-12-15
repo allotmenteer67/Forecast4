@@ -262,6 +262,14 @@ at night, sometimes with poor signal.
 - First run already found: the rain "actual" (Open-Meteo's archive) for TA6 was well under the EA gauges on 15, 19 and 20 Nov (5 vs 10.4, 5.8 vs 15.9, 0.3 vs 3.7 mm). Every rain correction learns against that archive figure. Not acted on yet.
 - Used occasionally, not as rules: an edge-case pass on a calculation (zero, blank, negative, first-ever day, midnight and clock changes, one source wildly out), and a fresh separate review of a bigger change before it goes live. The user asks, or Claude suggests one for a big or risky change.
 
+## Cloud view (15 Dec 2026, v177)
+- Front-page Cloud box unchanged (the all-on-one-page front page is valued). Only the expanded view (tap the Cloud box) changed.
+- Expanded view: a grid of sky pictures (every 2 h over 24 h, every 3 h over 48 h, four to a row), drawn the same way day and night. No sun anywhere (Sunshine has its own sheet). Night: dark sky, clouds still drawn, a crescent moon that hides behind thick low cloud or altostratus. First picture of a new day carries the day name.
+- Each picture shows the three layers in place: high at the top, mid in the middle, low at the bottom, drawn as the likely type.
+- Likely type is Cloude's guess (labelled "Likely"): fog / thunder from the weather code; low cloud with showers or daytime CAPE >= 150 is cumulus (cumulonimbus if CAPE >= 1000 with heavy showers, or thunder); otherwise stratus (drizzle or 90%+) or stratocumulus. Mid: altostratus (70%+ or steady rain) or altocumulus. High: cirrostratus (75%+) or cirrus. A layer needs 20% to count. Clues (weather code, showers, CAPE) from the Met Office source only, like UV; layer amounts are the usual blend.
+- Readout bar on touch: likely type plus ONE total cloud figure (layers combined assuming random overlap). Per-layer percentages left out on purpose: too many figures.
+- Sunshine's own sheet keeps its sun/moon strip.
+
 ## Tide and fishing speed, fishing band style (10 Dec 2026, v176)
 - Bug: opening Fishing took ~9-10 s and Tide ~2 s. Every chart point re-scanned the tide curve minute by minute for nearby highs and lows (fishing's springs/neaps score scanned a whole month per point: ~6 million tide calculations). findTideExtremes now works the highs and lows out once per fit on a fixed 2-minute grid and reuses them. Now ~0.15 s for Tide, ~0.1 s plus any forecast download for Fishing. Same times and heights as before.
 - The fishing band ("Excellent now") is plain bold text in the band's colour, no pale pill behind it: the green surround looked odd on the chosen card colours.

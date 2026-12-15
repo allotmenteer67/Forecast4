@@ -1240,6 +1240,61 @@ def snow_turns_rain_box_into_snow_box(browser):
     expect(not pg.errors, pg.errors)
     pg.context.close()
 
+@check
+def cloud_view_layers_and_likely_type(browser):
+    # Dec 2026: the expanded Cloud view draws each hour's sky in layers,
+    # day and night, with no sun; touching a picture names the likely
+    # cloud type and a single total-cover figure. Front-page box unchanged.
+    pg = new_page(browser)
+    pg.goto(f"{BASE}/index.html"); pg.wait_for_timeout(1500)
+    t = pg.evaluate("""(() => {
+      const L = x => likelyCloudTypes(Object.assign({ low: 0, mid: 0, high: 0, weatherCode: 0, showers: 0, cape: 0, daytime: true }, x)).main;
+      return {
+        cb: L({ low: 70, weatherCode: 95, showers: 3 }),
+        cbCape: L({ low: 60, showers: 2, cape: 1500 }),
+        cu: L({ low: 40, showers: 0.6, weatherCode: 80 }),
+        cuFair: L({ low: 30, cape: 300 }),
+        cuNightIsSc: L({ low: 30, cape: 300, daytime: false }),
+        st: L({ low: 95, weatherCode: 53 }),
+        sc: L({ low: 60, weatherCode: 3 }),
+        fog: L({ low: 5, weatherCode: 45 }),
+        as: L({ mid: 85, weatherCode: 61 }),
+        ac: L({ mid: 40 }),
+        cs: L({ high: 90 }),
+        ci: L({ high: 40 }),
+        clear: L({ low: 5, mid: 5, high: 10 }),
+        total: Math.round(cloudTotalFrom(50, 50, 0))
+      };
+    })()""")
+    expect(t == {"cb": "Cb", "cbCape": "Cb", "cu": "Cu", "cuFair": "Cu", "cuNightIsSc": "Sc", "st": "St", "sc": "Sc", "fog": "Fog",
+                 "as": "As", "ac": "Ac", "cs": "Cs", "ci": "Ci", "clear": None, "total": 75}, f"cloud types wrong: {t}")
+    res = pg.evaluate("""(() => {
+      localStorage.setItem('forecast-compare:hourRange', '24');
+      const t0 = new Date(); t0.setHours(12, 0, 0, 0); const pad = n => String(n).padStart(2, '0');
+      const times = Array.from({ length: 24 }, (_, h) => { const d = new Date(t0.getTime() + h * 3600e3); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`; });
+      Object.assign(state.hourly, { times, status: 'ready',
+        skyLow: times.map((_, h) => h < 4 ? 80 : 0), skyMid: times.map(() => 0), skyHigh: times.map(() => 0),
+        weatherCode: times.map((_, h) => h < 4 ? 95 : 0), showers: times.map((_, h) => h < 4 ? 3 : 0), cape: times.map(() => 0),
+        sunriseByDate: {}, sunsetByDate: {} });
+      for (let d = 0; d < 2; d++) { const k = new Date(t0.getTime() + d * 864e5); const sr = new Date(k); sr.setHours(8, 0, 0, 0); const ss = new Date(k); ss.setHours(16, 0, 0, 0);
+        state.hourly.sunriseByDate[isoDate(k)] = sr.toISOString(); state.hourly.sunsetByDate[isoDate(k)] = ss.toISOString(); }
+      openHourlySheet('cloud');
+      const tiles = [...document.querySelectorAll('.cloud-tile')];
+      const first = document.getElementById('readoutValue').textContent;
+      tiles[5].click();
+      return { n: tiles.length, first, readoutHidden: document.getElementById('sheetReadout').hidden,
+               later: document.getElementById('readoutValue').textContent,
+               sunDrawn: !!document.querySelector('.cloud-grid circle[fill="#e8a83c"]'),
+               nightTiles: tiles.filter(t => t.querySelector('rect[fill="#26324a"]')).length,
+               moons: tiles.filter(t => t.querySelector('path[fill="#e9e3c8"]')).length };
+    })()""")
+    expect(res["n"] == 12 and not res["readoutHidden"], f"cloud grid wrong: {res}")
+    expect(res["first"] == "Likely cumulonimbus, thunder possible · cloud 80%", f"first readout wrong: {res}")
+    expect(res["later"] == "Clear · cloud 0%", f"later readout wrong: {res}")
+    expect(not res["sunDrawn"] and res["nightTiles"] >= 7 and res["moons"] >= 7, f"day/night drawing wrong: {res}")
+    expect(not pg.errors, pg.errors)
+    pg.context.close()
+
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     serve()

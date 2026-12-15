@@ -643,7 +643,9 @@
 // rescanned for every chart point (fishing took ~9 s, tide ~2 s). Also
 // the fishing band is plain coloured text (no green pill) and the
 // fishing chart's first day label gives way when it would overlap.
-const SHELL_CACHE_NAME = "cloude-shell-v176";
+// Bumped to v177: new expanded Cloud view (15 Dec 2026) — layered sky
+// pictures day and night, likely cloud type and total cover.
+const SHELL_CACHE_NAME = "cloude-shell-v177";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

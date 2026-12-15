@@ -2487,6 +2487,9 @@ function applyHourlyBlend(perSource, sharedTimes, metofficeExtras) {
   state.hourly.cloudCoverLow = metofficeExtras.cloudCoverLow;
   state.hourly.cloudCoverMid = metofficeExtras.cloudCoverMid;
   state.hourly.cloudCoverHigh = metofficeExtras.cloudCoverHigh;
+  state.hourly.showers = metofficeExtras.showers || [];
+  state.hourly.weatherCode = metofficeExtras.weatherCode || [];
+  state.hourly.cape = metofficeExtras.cape || [];
   state.hourly.sunriseByDate = {};
   state.hourly.sunsetByDate = {};
   state.hourly.uvMaxByDate = {};
@@ -2900,6 +2903,9 @@ async function fetchHourlyForecast(lat, lon, force = false) {
         cloudCoverLow: precached.cloudCoverLow,
         cloudCoverMid: precached.cloudCoverMid,
         cloudCoverHigh: precached.cloudCoverHigh,
+        showers: precached.showers,
+        weatherCode: precached.weatherCode,
+        cape: precached.cape,
         dailyByDate: precached.dailyByDate
       });
       return;
@@ -2923,7 +2929,7 @@ async function fetchHourlyForecast(lat, lon, force = false) {
         // page's Sun hrs and Cloud cells used to read yesterday's runs
         // all day long (Nov 2026: stuck on 2 hrs of sun and a grey cloud
         // under a clear sky), see liveSunshineHours/liveCloudMean.
-        hourly: "temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,soil_temperature_0cm,dewpoint_2m,apparent_temperature,direct_normal_irradiance,cloud_cover_low,cloud_cover_mid,cloud_cover_high" + (id === "metoffice" ? ",uv_index" : ""),
+        hourly: "temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,soil_temperature_0cm,dewpoint_2m,apparent_temperature,direct_normal_irradiance,cloud_cover_low,cloud_cover_mid,cloud_cover_high" + (id === "metoffice" ? ",uv_index,showers,weather_code,cape" : ""),
         models: model,
         wind_speed_unit: "mph",
         forecast_days: 3,
@@ -2979,6 +2985,9 @@ async function fetchHourlyForecast(lat, lon, force = false) {
       cloudCoverLow: metofficeData.hourly.cloud_cover_low.slice(from),
       cloudCoverMid: metofficeData.hourly.cloud_cover_mid.slice(from),
       cloudCoverHigh: metofficeData.hourly.cloud_cover_high.slice(from),
+      showers: (metofficeData.hourly.showers || []).slice(from),
+      weatherCode: (metofficeData.hourly.weather_code || []).slice(from),
+      cape: (metofficeData.hourly.cape || []).slice(from),
       dailyByDate: Object.fromEntries(metofficeData.daily.time.map((date, i) => [date, {
         sunrise: metofficeData.daily.sunrise[i],
         sunset: metofficeData.daily.sunset[i],
@@ -6148,6 +6157,180 @@ function sheetCloudIcon(low, mid, high, isNight) {
   return c;
 }
 
+// ---- Cloud view: layered sky pictures and likely cloud type (Dec 2026) ----
+// The Cloud sheet used to reuse Sunshine's strip (a sun, or a moon at
+// night), so the two said the same thing. Now each picture shows the
+// sky in its three layers — high at the top, mid in the middle, low at
+// the bottom — drawn as the likely kind of cloud, day and night alike.
+// No sun anywhere: Sunshine has its own sheet. A clear night is a
+// crescent moon on a dark sky; the moon hides behind thick low cloud.
+//
+// Nobody forecasts the cloud TYPE, so it's an educated guess from clues
+// the forecasts do give: which layer the cloud is in, showers versus
+// steady rain or drizzle, the weather code (fog, thunder), and CAPE
+// (how strongly the air wants to rise). The clues come from the Met
+// Office source alone, like UV; the layer amounts are the usual blend.
+// The front page's Cloud box is deliberately unchanged.
+const CLOUD_TYPE_NAMES = {
+  Cb: "cumulonimbus", Cu: "cumulus", St: "stratus", Sc: "stratocumulus", Fog: "fog",
+  As: "altostratus", Ac: "altocumulus", Cs: "cirrostratus", Ci: "cirrus"
+};
+const CLOUD_LAYER_MIN = 20; // % before a layer counts as having cloud in it
+
+// Total cover from the three layers, assuming they overlap at random
+// (cloud in one layer is as likely over a gap as over cloud below).
+function cloudTotalFrom(low, mid, high) {
+  const f = v => Math.max(0, Math.min(100, v ?? 0)) / 100;
+  return 100 * (1 - (1 - f(low)) * (1 - f(mid)) * (1 - f(high)));
+}
+
+// The likely cloud in each layer for one hour, plus the one to name.
+function likelyCloudTypes({ low, mid, high, weatherCode, showers, cape, daytime }) {
+  low = low ?? 0; mid = mid ?? 0; high = high ?? 0;
+  const wc = Number.isFinite(weatherCode) ? weatherCode : null;
+  const sh = Number.isFinite(showers) ? showers : 0;
+  const cp = Number.isFinite(cape) ? cape : null;
+  const thunder = wc !== null && wc >= 95;
+  const showery = sh >= 0.2 || (wc !== null && wc >= 80 && wc <= 86);
+  const drizzle = wc !== null && wc >= 51 && wc <= 57;
+  const steadyRain = wc !== null && wc >= 61 && wc <= 67;
+  let lowType = null, midType = null, highType = null;
+  if (wc === 45 || wc === 48) lowType = "Fog";
+  else if (thunder) lowType = "Cb";
+  else if (low >= CLOUD_LAYER_MIN) {
+    const convective = showery || (cp !== null && cp >= 150 && daytime);
+    if (convective) lowType = (cp !== null && cp >= 1000 && sh >= 1) ? "Cb" : "Cu";
+    else lowType = (drizzle || low >= 90) ? "St" : "Sc";
+  }
+  if (mid >= CLOUD_LAYER_MIN) midType = (mid >= 70 || steadyRain) ? "As" : "Ac";
+  if (high >= CLOUD_LAYER_MIN) highType = high >= 75 ? "Cs" : "Ci";
+  const main = lowType === "Cb" || lowType === "Fog" ? lowType
+    : lowType && low >= Math.max(mid, high) * 0.6 ? lowType
+    : midType && mid >= high * 0.6 ? midType
+    : highType || lowType || midType;
+  return { lowType, midType, highType, main, thunder, showery: showery || lowType === "Cb" };
+}
+
+// One hour's sky as an 80×60 picture (SVG markup, built only from
+// numbers, never from text the app was given).
+function cloudSkySvg({ low, mid, high, types, night }) {
+  low = low ?? 0; mid = mid ?? 0; high = high ?? 0;
+  const { lowType, midType, highType, thunder, showery } = types;
+  const c = night
+    ? { bg: "#26324a", hi: "#8e9ab0", mid: "#6b7891", low: "#56627a", lowDark: "#3e485c", cu: "#5f6b82", cuEdge: "#76839b", rain: "#7f9bbf", flash: "#f2c35a" }
+    : { bg: "#e3eefb", hi: "#b4bec8", mid: "#aab4be", low: "#9aa4ad", lowDark: "#7b858e", cu: "#ffffff", cuEdge: "#c3ccd5", rain: "#6f8fb3", flash: "#e8a83c" };
+  let svg = `<rect width="80" height="60" rx="8" fill="${c.bg}"/>`;
+  if (night && lowType !== "Cb" && lowType !== "Fog" && !(lowType && low >= 70) && !(midType === "As")) {
+    svg += `<path d="M54 9a9 9 0 1 0 8 13 7 7 0 0 1-8-13z" fill="#e9e3c8"/>`;
+  }
+  // High layer
+  if (highType === "Cs") {
+    svg += `<rect x="0" y="5" width="80" height="12" fill="${c.hi}" opacity="${(0.2 + high / 300).toFixed(2)}"/>`;
+    svg += `<path d="M8 11 q16 -5 30 1" fill="none" stroke="${c.hi}" stroke-width="1.6" stroke-linecap="round"/>`;
+  } else if (highType === "Ci") {
+    const op = Math.min(0.95, 0.35 + high / 100).toFixed(2);
+    svg += `<g fill="none" stroke="${c.hi}" stroke-width="1.8" stroke-linecap="round" opacity="${op}"><path d="M6 10 q14 -5 26 2"/>${high > 35 ? '<path d="M28 14 q14 -5 26 1"/>' : ""}${high > 55 ? '<path d="M50 8 q10 -4 22 1"/>' : ""}</g>`;
+  }
+  // Mid layer
+  if (midType === "As") {
+    svg += `<rect x="0" y="22" width="80" height="12" rx="3" fill="${c.mid}" opacity="${(0.35 + mid / 220).toFixed(2)}"/>`;
+  } else if (midType === "Ac") {
+    const op = (0.45 + mid / 150).toFixed(2);
+    const puffs = mid > 50 ? [[18, 28], [36, 26], [54, 29], [70, 27]] : mid > 30 ? [[26, 28], [50, 27]] : [[40, 28]];
+    svg += `<g fill="${c.mid}" opacity="${op}">` + puffs.map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="7" ry="3.6"/>`).join("") + `</g>`;
+  }
+  // Low layer
+  if (lowType === "Cb") {
+    svg += `<path d="M14 9 Q40 4 70 8 Q60 12 52 13 L50 20 Q58 24 56 32 Q62 36 58 42 H18 Q12 36 20 32 Q16 24 26 20 L28 13 Q20 12 14 9 z" fill="${night ? "#4f5a6e" : "#8c97a2"}"/>`;
+    svg += `<path d="M18 42 H58 Q60 46 56 47 H20 Q16 46 18 42 z" fill="${night ? "#323b4b" : "#4d5761"}"/>`;
+    svg += `<g stroke="${c.rain}" stroke-width="1.2" stroke-linecap="round"><line x1="24" y1="49" x2="22" y2="57"/><line x1="30" y1="49" x2="28" y2="57"/><line x1="36" y1="49" x2="34" y2="57"/><line x1="48" y1="49" x2="46" y2="57"/></g>`;
+    if (thunder) svg += `<path d="M42 47 L38 53 H42 L39 59" fill="none" stroke="${c.flash}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+  } else if (lowType === "Cu") {
+    const heaps = low > 60 ? [[6, 46, 1], [30, 44, 1.1], [54, 46, 1]] : low > 35 ? [[10, 46, 1], [42, 44, 1.1]] : [[26, 45, 1.1]];
+    const fill = showery ? (night ? "#4e5a70" : "#b9c2ca") : c.cu;
+    svg += heaps.map(([x, y, k]) =>
+      `<path transform="translate(${x} ${y}) scale(${k}) translate(0 -46)" d="M0 46 H24 a6 6 0 0 0 -3 -11 a8 8 0 0 0 -14 -3 a6 6 0 0 0 -7 7 a5 5 0 0 0 0 7 z" fill="${fill}" stroke="${c.cuEdge}" stroke-width="0.8"/>`
+    ).join("");
+    if (showery) svg += `<g stroke="${c.rain}" stroke-width="1.1" stroke-linecap="round">` +
+      heaps.map(([x]) => `<line x1="${x + 9}" y1="49" x2="${x + 7}" y2="55"/><line x1="${x + 15}" y1="49" x2="${x + 13}" y2="55"/>`).join("") + `</g>`;
+  } else if (lowType === "St") {
+    svg += `<rect x="0" y="38" width="80" height="16" fill="${low >= 90 ? c.lowDark : c.low}"/>`;
+    svg += `<rect x="0" y="54" width="80" height="6" fill="${c.bg}"/>`;
+  } else if (lowType === "Sc") {
+    const n = low > 60 ? 6 : low > 35 ? 4 : 2;
+    const gap = 80 / n;
+    let row = "";
+    for (let i = 0; i < n; i++) row += `<ellipse cx="${(i + 0.5) * gap}" cy="46" rx="${gap * 0.62}" ry="6"/>`;
+    svg += `<g fill="${low > 60 ? c.lowDark : c.low}">${row}</g>`;
+  } else if (lowType === "Fog") {
+    svg += `<g fill="${night ? "#7d8799" : "#c9d1d8"}"><rect x="0" y="36" width="80" height="5" rx="2.5" opacity="0.6"/><rect x="6" y="44" width="70" height="5" rx="2.5" opacity="0.8"/><rect x="0" y="52" width="80" height="6" rx="3" opacity="0.9"/></g>`;
+  }
+  return `<svg viewBox="0 0 80 60" width="100%" role="img" aria-hidden="true">${svg}</svg>`;
+}
+
+function cloudReadoutText(types, total) {
+  if (types.main === "Fog") return `Likely fog · cloud ${Math.round(total)}%`;
+  if (!types.main || total < 10) return `Clear · cloud ${Math.round(total)}%`;
+  let name = CLOUD_TYPE_NAMES[types.main];
+  if (types.main === "Cb" && types.thunder) name += ", thunder possible";
+  else if (types.main === "Cu" && types.showery) name += ", showers";
+  return `Likely ${name} · cloud ${Math.round(total)}%`;
+}
+
+function renderCloudSkyGrid(hourTimes, count) {
+  const h = state.hourly;
+  const wrap = document.createElement("div");
+  wrap.className = "graph-wrap";
+  const grid = document.createElement("div");
+  grid.className = "cloud-grid";
+  // Every 2 hours over 24h, every 3 over 48h — big enough pictures to
+  // read the cloud shapes, without an endless scroll.
+  const step = count > 30 ? 3 : 2;
+  const tiles = [];
+  let lastDayKey = null;
+  for (let i = 0; i < count; i += step) {
+    const iso = hourTimes[i];
+    const date = new Date(iso);
+    const low = h.skyLow?.[i], mid = h.skyMid?.[i], high = h.skyHigh?.[i];
+    const night = !isDaytime(date);
+    const types = likelyCloudTypes({
+      low, mid, high,
+      weatherCode: h.weatherCode?.[i], showers: h.showers?.[i], cape: h.cape?.[i],
+      daytime: !night
+    });
+    const total = cloudTotalFrom(low, mid, high);
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "cloud-tile";
+    tile.innerHTML = cloudSkySvg({ low, mid, high, types, night });
+    const label = document.createElement("span");
+    label.className = "cloud-tile-time";
+    // The first picture of each new day carries the day's name, so 48h
+    // of pictures can't be mistaken for one day.
+    const dayKey = isoDate(date);
+    label.textContent = lastDayKey !== null && dayKey !== lastDayKey
+      ? `${date.toLocaleDateString(undefined, { weekday: "short" })} ${sheetAxisTickLabel(iso)}`
+      : sheetAxisTickLabel(iso);
+    lastDayKey = dayKey;
+    tile.appendChild(label);
+    const readout = { time: i === 0 ? "Now" : sheetClockLabel(iso), value: cloudReadoutText(types, total) };
+    tile.setAttribute("aria-label", `${readout.time}: ${readout.value}`);
+    const select = () => {
+      tiles.forEach(t => t.classList.remove("is-selected"));
+      tile.classList.add("is-selected");
+      readoutTime.textContent = readout.time;
+      readoutValue.textContent = readout.value;
+    };
+    tile.addEventListener("click", select);
+    tile.addEventListener("pointerenter", e => { if (e.pointerType === "mouse" || e.buttons) select(); });
+    tiles.push(tile);
+    grid.appendChild(tile);
+  }
+  wrap.appendChild(grid);
+  if (tiles.length) tiles[0].click();
+  return wrap;
+}
+
 function sheetRenderSunStrip(hourTimes, lowSeries, midSeries, highSeries) {
   const wrap = document.createElement("div");
   wrap.className = "graph-wrap";
@@ -6327,7 +6510,7 @@ function openHourlySheet(conditionName) {
   sheetTitle.textContent = conditionName === "cloud" ? "Cloud" : CONFIG.conditions[conditionName].name;
   sheetRange.textContent = `Next ${hourRange}h`;
   sheetBody.innerHTML = "";
-  sheetReadout.hidden = conditionName === "sunshine" || conditionName === "cloud";
+  sheetReadout.hidden = conditionName === "sunshine";
   // readoutCycle is tide-specific (spring/neap phase) — every other
   // condition shares this same readout row, so it needs hiding here
   // defensively; tide-ui.js is the only place that ever un-hides it.
@@ -6340,7 +6523,7 @@ function openHourlySheet(conditionName) {
   // Rain added alongside dewPoint/wind's existing reasons for this —
   // "2.3mm/hr · Very heavy rain" is real width, and this bar was never
   // sized with a phrase that long in mind.
-  readoutValue.classList.toggle("is-compact", conditionName === "dewPoint" || conditionName === "wind" || conditionName === "rain");
+  readoutValue.classList.toggle("is-compact", conditionName === "dewPoint" || conditionName === "wind" || conditionName === "rain" || conditionName === "cloud");
 
   if (state.hourly.status !== "ready") {
     const empty = document.createElement("p");
@@ -6468,16 +6651,9 @@ function openHourlySheet(conditionName) {
           state.hourly.skyHigh.slice(0, count)
         ));
       } else if (conditionName === "cloud") {
-        // Same strip Sunshine's own sheet already shows (it's the
-        // natural place for an hour-by-hour sky picture either way) —
-        // shown here too since this is now the condition it's actually
-        // about, reached by tapping the headline's own Cloud cell.
-        sheetBody.appendChild(sheetRenderSunStrip(
-          hourTimes,
-          state.hourly.skyLow.slice(0, count),
-          state.hourly.skyMid.slice(0, count),
-          state.hourly.skyHigh.slice(0, count)
-        ));
+        // Its own layered picture of the sky (Dec 2026), no longer the
+        // Sunshine strip — see renderCloudSkyGrid.
+        sheetBody.appendChild(renderCloudSkyGrid(hourTimes, count));
       } else if (conditionName === "pressure") {
         const raw = state.hourly.pressure.slice(0, count);
         const display = raw.map(v => convertForDisplay(v, "pressure"));
@@ -6528,7 +6704,9 @@ function openHourlySheet(conditionName) {
         });
       }
 
-      sheetFootnote.textContent = (conditionName === "sunshine" || conditionName === "cloud")
+      sheetFootnote.textContent = conditionName === "cloud"
+        ? "Each picture shows the sky in layers: high cloud at the top, mid in the middle, low at the bottom. Touch one for the likely cloud type and total cover. The type is Cloude's best guess from the forecasts, not a reported observation."
+        : conditionName === "sunshine"
         ? "Low and mid cloud shown as shading, high cloud as faint streaks — a full sun means clear skies. Night hours show a moon instead."
         : conditionName === "rain"
         ? sheetFootnote.textContent // already set above with the running total

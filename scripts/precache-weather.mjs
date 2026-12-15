@@ -188,7 +188,7 @@ function buildSourceUrl(sourceId, model, lat, lon) {
     // rain/wind/temperature, rather than relying on metoffice alone.
     // uv_index stays metoffice-only: nothing downstream blends UV across
     // sources, so there's no reason to pay for it on every request.
-    hourly: "temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,soil_temperature_0cm,dewpoint_2m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,direct_normal_irradiance" + (sourceId === "metoffice" ? ",uv_index" : ""),
+    hourly: "temperature_2m,precipitation,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,soil_temperature_0cm,dewpoint_2m,cloud_cover_low,cloud_cover_mid,cloud_cover_high,direct_normal_irradiance" + (sourceId === "metoffice" ? ",uv_index,showers,weather_code,cape" : ""),
     models: model,
     wind_speed_unit: "mph",
     forecast_days: 3,
@@ -310,6 +310,11 @@ async function fetchWeatherLocation(location, topForecasters) {
     cloudCoverLow: metofficeData.hourly.cloud_cover_low.slice(from),
     cloudCoverMid: metofficeData.hourly.cloud_cover_mid.slice(from),
     cloudCoverHigh: metofficeData.hourly.cloud_cover_high.slice(from),
+    // Clues for the "likely cloud type" in the app's Cloud view (Dec
+    // 2026): Met Office only, like UV. Missing ones become nulls.
+    showers: (metofficeData.hourly.showers || []).slice(from),
+    weatherCode: (metofficeData.hourly.weather_code || []).slice(from),
+    cape: (metofficeData.hourly.cape || []).slice(from),
     dailyByDate,
     sources,
     sourcesFetched: Object.keys(perSource),
