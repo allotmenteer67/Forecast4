@@ -6213,9 +6213,16 @@ function likelyCloudTypes({ low, mid, high, weatherCode, showers, cape, daytime 
 
 // One hour's sky as an 80×60 picture (SVG markup, built only from
 // numbers, never from text the app was given).
-function cloudSkySvg({ low, mid, high, types, night }) {
+function cloudSkySvg({ low, mid, high, types, night, wet = false, snowy = false }) {
   low = low ?? 0; mid = mid ?? 0; high = high ?? 0;
-  const { lowType, midType, highType, thunder, showery } = types;
+  const { lowType, midType, highType, thunder } = types;
+  // Rain (or snow) is drawn only when Cloude's own blended rain view has
+  // some in these hours, so the two views always agree on when it's
+  // wet. The Met Office clues only decide the cloud's SHAPE.
+  const showery = wet;
+  const fallLines = (pairs) => snowy
+    ? `<g fill="${night ? "#dfe6f0" : "#ffffff"}" stroke="${c.rain}" stroke-width="0.5">` + pairs.map(([x1, y1]) => `<circle cx="${x1}" cy="${y1 + 3}" r="1.3"/>`).join("") + `</g>`
+    : `<g stroke="${c.rain}" stroke-width="1.2" stroke-linecap="round">` + pairs.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`).join("") + `</g>`;
   const c = night
     ? { bg: "#26324a", hi: "#8e9ab0", mid: "#6b7891", low: "#56627a", lowDark: "#3e485c", cu: "#5f6b82", cuEdge: "#76839b", rain: "#7f9bbf", flash: "#f2c35a" }
     : { bg: "#e3eefb", hi: "#b4bec8", mid: "#aab4be", low: "#9aa4ad", lowDark: "#7b858e", cu: "#ffffff", cuEdge: "#c3ccd5", rain: "#6f8fb3", flash: "#e8a83c" };
@@ -6243,7 +6250,7 @@ function cloudSkySvg({ low, mid, high, types, night }) {
   if (lowType === "Cb") {
     svg += `<path d="M14 9 Q40 4 70 8 Q60 12 52 13 L50 20 Q58 24 56 32 Q62 36 58 42 H18 Q12 36 20 32 Q16 24 26 20 L28 13 Q20 12 14 9 z" fill="${night ? "#4f5a6e" : "#8c97a2"}"/>`;
     svg += `<path d="M18 42 H58 Q60 46 56 47 H20 Q16 46 18 42 z" fill="${night ? "#323b4b" : "#4d5761"}"/>`;
-    svg += `<g stroke="${c.rain}" stroke-width="1.2" stroke-linecap="round"><line x1="24" y1="49" x2="22" y2="57"/><line x1="30" y1="49" x2="28" y2="57"/><line x1="36" y1="49" x2="34" y2="57"/><line x1="48" y1="49" x2="46" y2="57"/></g>`;
+    if (wet) svg += fallLines([[24, 49, 22, 57], [30, 49, 28, 57], [36, 49, 34, 57], [48, 49, 46, 57]]);
     if (thunder) svg += `<path d="M42 47 L38 53 H42 L39 59" fill="none" stroke="${c.flash}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
   } else if (lowType === "Cu") {
     const heaps = low > 60 ? [[6, 46, 1], [30, 44, 1.1], [54, 46, 1]] : low > 35 ? [[10, 46, 1], [42, 44, 1.1]] : [[26, 45, 1.1]];
@@ -6251,8 +6258,7 @@ function cloudSkySvg({ low, mid, high, types, night }) {
     svg += heaps.map(([x, y, k]) =>
       `<path transform="translate(${x} ${y}) scale(${k}) translate(0 -46)" d="M0 46 H24 a6 6 0 0 0 -3 -11 a8 8 0 0 0 -14 -3 a6 6 0 0 0 -7 7 a5 5 0 0 0 0 7 z" fill="${fill}" stroke="${c.cuEdge}" stroke-width="0.8"/>`
     ).join("");
-    if (showery) svg += `<g stroke="${c.rain}" stroke-width="1.1" stroke-linecap="round">` +
-      heaps.map(([x]) => `<line x1="${x + 9}" y1="49" x2="${x + 7}" y2="55"/><line x1="${x + 15}" y1="49" x2="${x + 13}" y2="55"/>`).join("") + `</g>`;
+    if (showery) svg += fallLines(heaps.flatMap(([x]) => [[x + 9, 49, x + 7, 55], [x + 15, 49, x + 13, 55]]));
   } else if (lowType === "St") {
     svg += `<rect x="0" y="38" width="80" height="16" fill="${low >= 90 ? c.lowDark : c.low}"/>`;
     svg += `<rect x="0" y="54" width="80" height="6" fill="${c.bg}"/>`;
@@ -6262,18 +6268,23 @@ function cloudSkySvg({ low, mid, high, types, night }) {
     let row = "";
     for (let i = 0; i < n; i++) row += `<ellipse cx="${(i + 0.5) * gap}" cy="46" rx="${gap * 0.62}" ry="6"/>`;
     svg += `<g fill="${low > 60 ? c.lowDark : c.low}">${row}</g>`;
-  } else if (lowType === "Fog") {
+  }
+  if (wet && (lowType === "St" || lowType === "Sc" || (!lowType && midType === "As"))) {
+    const top = lowType ? 54 : 36;
+    svg += fallLines([[14, top, 13, top + 5], [30, top, 29, top + 5], [46, top, 45, top + 5], [62, top, 61, top + 5]]);
+  }
+  if (lowType === "Fog") {
     svg += `<g fill="${night ? "#7d8799" : "#c9d1d8"}"><rect x="0" y="36" width="80" height="5" rx="2.5" opacity="0.6"/><rect x="6" y="44" width="70" height="5" rx="2.5" opacity="0.8"/><rect x="0" y="52" width="80" height="6" rx="3" opacity="0.9"/></g>`;
   }
   return `<svg viewBox="0 0 80 60" width="100%" role="img" aria-hidden="true">${svg}</svg>`;
 }
 
-function cloudReadoutText(types, total) {
+function cloudReadoutText(types, total, wet = false, snowy = false) {
   if (types.main === "Fog") return `Likely fog · cloud ${Math.round(total)}%`;
   if (!types.main || total < 10) return `Clear · cloud ${Math.round(total)}%`;
   let name = CLOUD_TYPE_NAMES[types.main];
   if (types.main === "Cb" && types.thunder) name += ", thunder possible";
-  else if (types.main === "Cu" && types.showery) name += ", showers";
+  else if (types.main === "Cu" && wet) name += snowy ? ", snow showers" : ", showers";
   return `Likely ${name} · cloud ${Math.round(total)}%`;
 }
 
@@ -6299,10 +6310,19 @@ function renderCloudSkyGrid(hourTimes, count) {
       daytime: !night
     });
     const total = cloudTotalFrom(low, mid, high);
+    // Wet if the blended rain view (rain only) or the snow figure has
+    // anything in the hours this picture stands for.
+    let rainSum = 0, snowSum = 0;
+    for (let k = i; k < Math.min(count, i + step); k++) {
+      rainSum += h.rainOnly?.[k] ?? h.precipitation?.[k] ?? 0;
+      snowSum += h.snowDepth?.[k] ?? 0;
+    }
+    const snowy = snowSum >= SNOW_HOUR_MIN_MM;
+    const wet = snowy || rainSum >= 0.1;
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "cloud-tile";
-    tile.innerHTML = cloudSkySvg({ low, mid, high, types, night });
+    tile.innerHTML = cloudSkySvg({ low, mid, high, types, night, wet, snowy });
     const label = document.createElement("span");
     label.className = "cloud-tile-time";
     // The first picture of each new day carries the day's name, so 48h
@@ -6313,7 +6333,7 @@ function renderCloudSkyGrid(hourTimes, count) {
       : sheetAxisTickLabel(iso);
     lastDayKey = dayKey;
     tile.appendChild(label);
-    const readout = { time: i === 0 ? "Now" : sheetClockLabel(iso), value: cloudReadoutText(types, total) };
+    const readout = { time: i === 0 ? "Now" : sheetClockLabel(iso), value: cloudReadoutText(types, total, wet, snowy) };
     tile.setAttribute("aria-label", `${readout.time}: ${readout.value}`);
     const select = () => {
       tiles.forEach(t => t.classList.remove("is-selected"));

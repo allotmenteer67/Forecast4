@@ -1292,6 +1292,25 @@ def cloud_view_layers_and_likely_type(browser):
     expect(res["first"] == "Likely cumulonimbus, thunder possible · cloud 80%", f"first readout wrong: {res}")
     expect(res["later"] == "Clear · cloud 0%", f"later readout wrong: {res}")
     expect(not res["sunDrawn"] and res["nightTiles"] >= 7 and res["moons"] >= 7, f"day/night drawing wrong: {res}")
+    # Rain is drawn only where the blended rain view has rain: Met Office
+    # says showers in hours 0-3, but the blend is dry -> no rain lines and
+    # no "showers"; then the blend is wet in hours 0-1 -> lines appear.
+    wet = pg.evaluate("""(() => {
+      const H = state.hourly;
+      H.skyLow = H.times.map((_, h) => h < 4 ? 40 : 0); H.weatherCode = H.times.map((_, h) => h < 4 ? 80 : 0);
+      H.showers = H.times.map((_, h) => h < 4 ? 1 : 0); H.snowDepth = H.times.map(() => 0);
+      H.rainOnly = H.times.map(() => 0);
+      openHourlySheet('cloud');
+      const dryLines = document.querySelectorAll('.cloud-tile')[0].querySelectorAll('line').length;
+      const dryText = document.getElementById('readoutValue').textContent;
+      H.rainOnly = H.times.map((_, h) => h < 2 ? 0.6 : 0);
+      openHourlySheet('cloud');
+      const tiles = document.querySelectorAll('.cloud-tile');
+      return { dryLines, dryText, wetLines: tiles[0].querySelectorAll('line').length, wetText: document.getElementById('readoutValue').textContent,
+               secondTileLines: tiles[1].querySelectorAll('line').length };
+    })()""")
+    expect(wet["dryLines"] == 0 and wet["dryText"] == "Likely cumulus · cloud 40%", f"dry blend still drew rain: {wet}")
+    expect(wet["wetLines"] > 0 and wet["wetText"] == "Likely cumulus, showers · cloud 40%" and wet["secondTileLines"] == 0, f"wet blend wrong: {wet}")
     expect(not pg.errors, pg.errors)
     pg.context.close()
 

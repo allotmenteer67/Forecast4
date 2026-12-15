@@ -645,7 +645,9 @@
 // fishing chart's first day label gives way when it would overlap.
 // Bumped to v177: new expanded Cloud view (15 Dec 2026) — layered sky
 // pictures day and night, likely cloud type and total cover.
-const SHELL_CACHE_NAME = "cloude-shell-v177";
+// Bumped to v178: cloud pictures draw rain/snow only where the blended
+// rain view has some (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v178";
 const SHELL_FILES = [
   "index.html",
   "solar.html",
