@@ -262,6 +262,12 @@ at night, sometimes with poor signal.
 - First run already found: the rain "actual" (Open-Meteo's archive) for TA6 was well under the EA gauges on 15, 19 and 20 Nov (5 vs 10.4, 5.8 vs 15.9, 0.3 vs 3.7 mm). Every rain correction learns against that archive figure. Not acted on yet.
 - Used occasionally, not as rules: an edge-case pass on a calculation (zero, blank, negative, first-ever day, midnight and clock changes, one source wildly out), and a fresh separate review of a bigger change before it goes live. The user asks, or Claude suggests one for a big or risky change.
 
+## Saved start (15 Dec 2026, v185)
+- Cause of 20-25 s starts: after more than 15 minutes away, the front page waited for every forecaster's full daily data (Open-Meteo's previous-runs service, ~98 values per hour over 15 days, per forecaster) before showing anything. The GitHub pre-load only covers the hourly figures. Not caused by the cloud or airfield changes (those load after the front page).
+- Fix: the last complete load for a place is also kept on the phone (localStorage, up to 3 places). If it's no more than 24 hours old (SAVED_START_MAX_MS in app.js — the one number to change if it shows too much dated weather; no setting, by choice), the front page opens straight away from it, moved on to NOW: each forecaster's days shifted so "today" is today (so it shows what Cloude had forecast for today), recorded weather shifted the same way, hours already gone dropped so the hour slider starts at the current hour. Hourly figures switch to fresh as soon as they arrive (usually at once from the GitHub pre-load).
+- A quiet "updating" cue beside the date until the fresh load lands and replaces it. If the fresh load fails (no signal), the saved forecast stays, marked "not updated", rather than a blank page.
+- A poor load (no recorded weather, or under half the forecasters) never replaces a good saved copy.
+
 ## Coast map time (15 Dec 2026, v184)
 - Brother-in-law's feedback: on the coast map's info bar, "In 1 h 40" and the clock time are now two separate pieces with a clear gap (no "·"), and the clock time is red by day (#ff5a4f) and white in night mode (red would vanish under the night filter; white becomes its brightest red).
 

@@ -1375,6 +1375,75 @@ def aviation_cloud_corrections(browser):
     expect(not pg.errors, pg.errors)
     pg.context.close()
 
+@check
+def saved_start_shows_forecast_for_now_while_updating(browser):
+    # Dec 2026: opening after 15+ minutes used to show nothing for 20+ s
+    # while every forecaster's daily data loaded. Now the last complete
+    # load (up to 24 h old) is shown at once, moved on to NOW: a copy
+    # saved yesterday shows yesterday's forecast FOR TODAY as today, the
+    # hour slider starts at the current hour, and an "updating" cue shows
+    # until the fresh load lands ("not updated" if it fails).
+    seed = """(() => {
+      const iso = d => isoDate(d);
+      const day = 864e5, now = Date.now();
+      const yesterday = new Date(now - day);
+      // Saved yesterday: dates run from yesterday-7 to yesterday+7.
+      const dates = Array.from({ length: 15 }, (_, i) => iso(new Date(yesterday.getTime() + (i - 7) * day)));
+      const lead = emptyLeadDayData();
+      for (let d = 1; d <= 7; d++) {
+        Object.keys(lead[d]).forEach(k => { lead[d][k] = dates.map((_, i) => 0); });
+        // precip = 100 + day position, so the shift can be checked
+        lead[d].precip = dates.map((_, i) => 100 + i);
+      }
+      const realSources = {};
+      REAL_SOURCES.forEach(({ id }) => { realSources[id] = { status: 'ready', error: null, dates: dates.slice(), byLeadDay: structuredClone(lead) }; });
+      const adates = dates.slice(0, 8); // yesterday-7 .. yesterday
+      const actual = { status: 'ready', dates: adates, precipitation_sum: adates.map((_, i) => i), temperature_2m_max: adates.map(() => 9),
+        temperature_2m_min: adates.map(() => 2), windspeed_10m_max: adates.map(() => 10), windgusts_10m_max: adates.map(() => 20),
+        sunshine_duration: adates.map(() => 0), uv_index_max: adates.map(() => 0),
+        pressure_hourly_times: [], pressure_hourly_values: [] };
+      const t0 = new Date(now - 10 * 3600e3); t0.setMinutes(0, 0, 0);
+      const pad = n => String(n).padStart(2, '0');
+      const times = Array.from({ length: 58 }, (_, h) => { const d = new Date(t0.getTime() + h * 3600e3); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`; });
+      const hourly = { status: 'ready', times, temperature: times.map((_, h) => h), precipitation: times.map(() => 0), windSpeed: times.map(() => 5),
+        windGust: times.map(() => 9), windDirection: times.map(() => 200), pressure: times.map(() => 1010), skyLow: times.map(() => 0), skyMid: times.map(() => 0), skyHigh: times.map(() => 0) };
+      const snap = { actual, realSources, hourly, areaCode: 'TA7', lat: 51.131, lon: -2.911, cachedAt: now - 10 * 3600e3 };
+      localStorage.setItem('forecast-compare:savedStart', JSON.stringify({ '51.131,-2.911': snap }));
+      sessionStorage.clear();
+    })()"""
+    ctx = browser.new_context(viewport=PHONE, device_scale_factor=2, is_mobile=True, has_touch=True)
+    ctx.route(lambda u: not u.startswith(BASE), lambda r: r.abort())
+    ctx.add_init_script("localStorage.setItem('forecast-compare:currentPostcode','51.131,-2.911');")
+    pg = ctx.new_page(); pg.errors = []
+    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.goto(f"{BASE}/index.html"); pg.wait_for_timeout(1200)
+    pg.evaluate(seed)
+    pg.reload(); pg.wait_for_timeout(250)
+    pg.locator(".headline").screenshot(path=str(OUT / "saved_start_updating.png"))
+    early = pg.evaluate("""(() => ({ cells: document.querySelectorAll('.headline-cell').length,
+      cue: document.querySelector('.headline-updating')?.textContent || null,
+      today: state.realSources.metoffice?.dates?.[MAX_ROLLBACK], wanted: isoDate(new Date()),
+      hourStart: state.hourly.times?.[0], view: !!savedStartView }))()""")
+    expect(early["cells"] > 0, f"front page didn't open straight away from the saved copy: {early}")
+    expect(early["today"] == early["wanted"], f"saved days not moved on to today: {early}")
+    now_hour = pg.evaluate("(() => { const d = new Date(); d.setMinutes(0,0,0); const p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:00`; })()")
+    expect(early["hourStart"] == now_hour, f"hour slider should start now: {early['hourStart']} vs {now_hour}")
+    # yesterday's forecast for today was at position 8 (=108); after the shift it's at position 7
+    shifted = pg.evaluate("savedStartView.realSources.metoffice.byLeadDay[1].precip[MAX_ROLLBACK]")
+    expect(shifted == 108, f"today's figure should be the saved forecast for today (108), got {shifted}")
+    pg.wait_for_timeout(6000)
+    late = pg.evaluate("""(() => ({ cells: document.querySelectorAll('.headline-cell').length,
+      cue: document.querySelector('.headline-updating')?.textContent || null }))()""")
+    # The fresh load can't reach Open-Meteo here, so it fails: the saved
+    # forecast must stay on screen, marked "not updated".
+    expect(late["cells"] > 0 and late["cue"] == "not updated", f"failed refresh should keep the saved forecast: {late}")
+    # Too old (over 24 h): not used.
+    pg.evaluate(seed.replace("cachedAt: now - 10 * 3600e3", "cachedAt: now - 25 * 3600e3"))
+    pg.reload(); pg.wait_for_timeout(250)
+    expect(not pg.evaluate("!!savedStartView"), "a saved copy over 24 h old was used")
+    expect(not pg.errors, pg.errors)
+    ctx.close()
+
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     serve()

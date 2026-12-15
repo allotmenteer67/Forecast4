@@ -3563,6 +3563,14 @@ async function runLoadLocationData(force = false, gen = loadLocationGeneration) 
     // there's simply no listener and this is a no-op.
     document.dispatchEvent(new CustomEvent("cloude:location-ready", { detail: { lat, lon } }));
 
+    // Saved start: the fresh load has finished. If it actually got data,
+    // it replaces the saved forecast; if it failed (no signal, say), the
+    // saved forecast stays, marked "not updated" instead of "updating".
+    if (savedStartView) {
+      if (freshLoadGotData()) savedStartView = null;
+      else savedStartView.failed = true;
+    }
+
     // Mark the display settled and cache the snapshot HERE — the moment
     // the data itself is complete — rather than only at the very bottom
     // of this function, after all the bookkeeping below has finished.
@@ -3653,6 +3661,7 @@ async function runLoadLocationData(force = false, gen = loadLocationGeneration) 
     state.actual.error = err.message || "Could not resolve location";
     renderActualStatus();
     renderTable();
+    if (savedStartView) { savedStartView.failed = true; renderHeadline(); }
   }
 }
 
@@ -5391,6 +5400,30 @@ function actualNotYetReady() {
 
 function renderHeadline() {
   if (!headlineGrid) return;
+  // While the saved copy is on screen (see "Saved start"), draw from it;
+  // runLoadLocationData decides when the fresh load replaces it.
+  if (savedStartView) {
+    const live = { actual: state.actual, realSources: state.realSources, hourly: state.hourly };
+    state.actual = savedStartView.actual;
+    state.realSources = savedStartView.realSources;
+    if (live.hourly.status !== "ready") state.hourly = savedStartView.hourly;
+    try { renderHeadlineCore(); }
+    finally { Object.assign(state, live); }
+    headlineGrid.closest(".headline")?.classList.add("is-updating");
+    if (headlineDateText && !headlineDateText.querySelector(".headline-updating")) {
+      const cue = document.createElement("span");
+      cue.className = "headline-updating";
+      headlineDateText.appendChild(cue);
+    }
+    const cueEl = headlineDateText?.querySelector(".headline-updating");
+    if (cueEl) cueEl.textContent = savedStartView.failed ? "not updated" : "updating";
+    return;
+  }
+  headlineGrid.closest(".headline")?.classList.remove("is-updating");
+  renderHeadlineCore();
+}
+
+function renderHeadlineCore() {
 
   // True while ANY selected real source, actual, or hourly fetch is
   // still mid-flight for whatever's currently on screen — regardless of
@@ -8577,6 +8610,7 @@ function cacheCurrentLocationSnapshot(forPostcode = state.postcode) {
     cachedAt: Date.now()
   };
   saveRecentLocationCache(cache);
+  saveStartSnapshot(forPostcode, cache[forPostcode]);
 }
 
 // Restores state from a cached snapshot if one exists for this exact
@@ -8612,13 +8646,129 @@ function restoreFromRecentLocationCache(pc) {
 // else while the switch is still in flight — UNLESS a fresh-enough
 // cached snapshot for the NEW place exists, in which case there's no
 // need to show nothing at all.
+// ---- Saved start (Dec 2026) ----
+// Opening Cloude after more than 15 minutes used to mean a blank front
+// page for 20+ seconds: it waited for every forecaster's full daily data
+// (the heaviest requests the app makes) before showing anything. Now
+// the last complete load for a place is also kept on the phone, and if
+// it's no more than SAVED_START_MAX_MS old the front page opens straight
+// away from it — not frozen as it was, but moved on to NOW: "today" is
+// today (each forecaster's days shifted along if the date has changed),
+// the hour slider starts at the current hour, so what's shown is what
+// Cloude had forecast for this time. A small "updating" cue shows until
+// the fresh load lands and replaces it. Hourly figures switch to fresh
+// as soon as they arrive (usually at once, from the GitHub pre-load).
+// To show less dated weather, shorten SAVED_START_MAX_MS (one number).
+const SAVED_START_MAX_MS = 24 * 3600 * 1000;
+const SAVED_START_KEY = "forecast-compare:savedStart";
+const SAVED_START_MAX_PLACES = 3;
+let savedStartView = null; // { actual, realSources, hourly } while showing the saved copy
+
+// A load worth showing (and worth saving for next time): recorded
+// weather in, and at least half the forecasters.
+function freshLoadGotData() {
+  const ids = realSourceIds();
+  const ready = ids.filter(id => state.realSources[id]?.status === "ready").length;
+  return state.actual.status === "ready" && ready >= Math.ceil(ids.length / 2);
+}
+
+function saveStartSnapshot(pc, snap) {
+  if (!freshLoadGotData()) return; // never replace a good saved copy with a poor one
+  const write = all => localStorage.setItem(SAVED_START_KEY, JSON.stringify(all));
+  try {
+    const all = JSON.parse(localStorage.getItem(SAVED_START_KEY) || "{}");
+    all[pc] = snap;
+    Object.keys(all).sort((a, b) => (all[b].cachedAt || 0) - (all[a].cachedAt || 0))
+      .slice(SAVED_START_MAX_PLACES).forEach(k => delete all[k]);
+    try { write(all); } catch { write({ [pc]: snap }); } // storage full: keep just this place
+  } catch { /* best effort: without it the app just waits as before */ }
+}
+
+// Moves a saved copy on to now. Returns false if it can't be lined up.
+function rebaseSavedSnapshot(snap) {
+  const today = isoDate(new Date());
+  const shiftArrays = (obj, len, k) => {
+    Object.keys(obj).forEach(key => {
+      const v = obj[key];
+      if (Array.isArray(v) && v.length === len) obj[key] = v.slice(k).concat(Array(k).fill(null));
+    });
+  };
+  // Each forecaster: dates[MAX_ROLLBACK] must be today.
+  for (const slot of Object.values(snap.realSources || {})) {
+    if (!slot || !Array.isArray(slot.dates) || !slot.dates.length) continue;
+    const at = slot.dates.indexOf(today);
+    const k = at - MAX_ROLLBACK;
+    if (at < 0 || k < 0) { slot.status = "error"; continue; } // can't line up: leave this forecaster out
+    if (k > 0) {
+      const len = slot.dates.length;
+      Object.values(slot.byLeadDay || {}).forEach(byDay => byDay && shiftArrays(byDay, len, k));
+      const last = new Date(slot.dates[len - 1] + "T12:00:00");
+      const added = Array.from({ length: k }, (_, i) => isoDate(new Date(last.getTime() + (i + 1) * 864e5)));
+      slot.dates = slot.dates.slice(k).concat(added);
+    }
+  }
+  // Actual (recorded weather): its last date must be today.
+  const a = snap.actual;
+  if (a && Array.isArray(a.dates) && a.dates.length) {
+    const lastDate = a.dates[a.dates.length - 1];
+    if (lastDate !== today) {
+      const k = Math.round((Date.parse(today + "T12:00:00") - Date.parse(lastDate + "T12:00:00")) / 864e5);
+      if (k < 0 || k > 2) return false;
+      const len = a.dates.length;
+      shiftArrays(a, len, k);
+      Object.values(a).forEach(v => { if (v && typeof v === "object" && !Array.isArray(v)) shiftArrays(v, len, k); });
+      const added = Array.from({ length: k }, (_, i) => isoDate(new Date(Date.parse(lastDate + "T12:00:00") + (i + 1) * 864e5)));
+      a.dates = a.dates.slice(k).concat(added);
+    }
+  }
+  // Hourly: start at the current hour.
+  const h = snap.hourly;
+  if (!h || !Array.isArray(h.times) || !h.times.length) return false;
+  const nowHour = new Date(); nowHour.setMinutes(0, 0, 0);
+  const start = h.times.findIndex(t => new Date(t).getTime() >= nowHour.getTime());
+  if (start < 0 || h.times.length - start < 12) return false;
+  if (start > 0) {
+    const len = h.times.length;
+    Object.keys(h).forEach(key => { const v = h[key]; if (Array.isArray(v) && v.length === len) h[key] = v.slice(start); });
+  }
+  h.hourIndex = 0;
+  return true;
+}
+
+function restoreFromSavedStart(pc) {
+  let snap;
+  try { snap = JSON.parse(localStorage.getItem(SAVED_START_KEY) || "{}")[pc]; } catch { return false; }
+  if (!snap || !snap.cachedAt || Date.now() - snap.cachedAt > SAVED_START_MAX_MS) return false;
+  try {
+    if (!rebaseSavedSnapshot(snap)) return false;
+  } catch { return false; }
+  state.actual = snap.actual;
+  state.realSources = snap.realSources;
+  state.hourly = snap.hourly;
+  state.areaCode = snap.areaCode;
+  state.lat = snap.lat;
+  state.lon = snap.lon;
+  state.hourIndex = 0;
+  // A separate copy: the fresh load fills in state.* in place, which must
+  // never scramble what's on screen meanwhile.
+  savedStartView = structuredClone({ actual: snap.actual, realSources: snap.realSources, hourly: snap.hourly });
+  savedStartView.cachedAt = snap.cachedAt;
+  return true;
+}
+
 function resetForLocationChange() {
+  savedStartView = null;
   if (restoreFromRecentLocationCache(state.postcode)) {
     currentDisplayIsComplete = true;
     renderActualStatus();
     renderRealSourceStatus();
     renderHeadline();
     renderTable();
+    return;
+  }
+  if (restoreFromSavedStart(state.postcode)) {
+    currentDisplayIsComplete = true;
+    renderHeadline();
     return;
   }
 

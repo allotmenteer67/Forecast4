@@ -3649,3 +3649,14 @@ footer {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* Saved start (Dec 2026): a quiet cue beside the date while the front
+   page is showing the saved forecast and the fresh one is loading. */
+.headline-updating {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.6;
+  text-transform: lowercase;
+}
+.headline-updating::before { content: "· "; }

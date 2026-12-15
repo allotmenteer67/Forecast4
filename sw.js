@@ -662,7 +662,10 @@
 // map pages either (15 Dec 2026).
 // Bumped to v184: coast map's "In 1 h 40" and clock time separated, the
 // clock time red by day / white at night (15 Dec 2026).
-const SHELL_CACHE_NAME = "cloude-shell-v184";
+// Bumped to v185: saved start — the front page opens at once from the
+// last complete load (up to 24 h old) moved on to now, while the fresh
+// load runs (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v185";
 const SHELL_FILES = [
   "index.html",
   "solar.html",
