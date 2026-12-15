@@ -3611,12 +3611,24 @@ footer {
 .cloud-tile.is-selected svg { outline-color: var(--accent-muted); }
 .cloud-tile-time { font-size: 10px; color: #6b7d70; white-space: nowrap; }
 
-/* Cloud panorama (Dec 2026): one long sky, swiped sideways like the
-   other hourly views. */
-.cloud-pano {
-  margin-top: 12px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border-radius: 10px;
+/* Cloud panorama (Dec 2026): one sky fitted to the width like the other
+   hourly graphs; drag along it to read an hour. */
+.cloud-pano { margin-top: 12px; }
+.cloud-pano-svg { display: block; width: 100%; height: auto; }
+.cloud-info { display: flex; flex-direction: column; align-items: flex-end; margin-top: 10px; }
+.cloud-info-button {
+  appearance: none;
+  box-sizing: border-box;
+  width: 24px; height: 24px;
+  min-width: 24px; min-height: 24px; max-height: 24px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid #c9d3cc;
+  background: none;
+  color: #6b7d70;
+  font: italic 600 13px/22px Georgia, serif;
+  padding: 0;
+  cursor: pointer;
 }
-.cloud-pano-svg { display: block; touch-action: pan-x; }
+.cloud-info-button[aria-expanded="true"] { background: #e7efe9; }
+.cloud-info-text { align-self: stretch; margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #6b7d70; }

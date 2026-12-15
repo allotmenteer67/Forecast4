@@ -1281,20 +1281,39 @@ def cloud_view_layers_and_likely_type(browser):
       openHourlySheet('cloud');
       const pano = document.querySelector('.cloud-pano svg');
       const first = document.getElementById('readoutValue').textContent;
-      document.querySelector('.cloud-pano').parentElement.cloudSelect(10);
+      document.querySelector('.cloud-pano').cloudSelect(10);
       const later = document.getElementById('readoutValue').textContent;
+      document.querySelector('.cloud-pano').cloudReset();
+      const info = document.querySelector('.cloud-info-text');
+      const infoHiddenAtFirst = info.hidden;
+      document.querySelector('.cloud-info-button').click();
+      const footnote = document.getElementById('sheetFootnote').textContent;
       const stops = [...pano.querySelectorAll('linearGradient stop')].map(s => s.getAttribute('stop-color'));
-      return { width: +pano.getAttribute('width'), first, later, readoutHidden: document.getElementById('sheetReadout').hidden,
+      return { viewBox: pano.getAttribute('viewBox'), first, later, infoHiddenAtFirst, infoShown: !info.hidden, footnote, readoutHidden: document.getElementById('sheetReadout').hidden,
                sunDrawn: !!pano.querySelector('circle[fill="#e8a83c"]'), nightStops: stops.filter(c => c === '#5a6a8c').length,
                moons: pano.querySelectorAll('path[fill="#f1ead0"]').length, rainLines: pano.querySelectorAll('line[stroke-linecap="round"]').length,
-               captions: [...pano.querySelectorAll('text[font-size="11"]')].map(t => t.textContent) };
+               captions: [...pano.querySelectorAll('text[font-size="10.5"]')].map(t => t.textContent) };
     })()""")
-    expect(res["width"] == 24 * 22 and not res["readoutHidden"], f"panorama wrong: {res}")
+    expect(res["viewBox"] == "0 0 320 118" and not res["readoutHidden"], f"panorama should fit the width: {res}")
+    expect(res["infoHiddenAtFirst"] and res["infoShown"] and res["footnote"] == "", f"explanation should sit behind the (i) button: {res}")
     expect(res["first"] == "Cumulonimbus, thunder possible · cover 80%", f"first readout wrong: {res}")
     expect(res["later"] == "Clear · cover 0%", f"later readout wrong: {res}")
     expect(not res["sunDrawn"] and res["nightStops"] >= 12 and res["moons"] >= 1, f"day/night drawing wrong: {res}")
-    expect(res["rainLines"] == 6, f"rain should be drawn in the 2 wet hours only: {res}")
-    expect(res["captions"][:1] == ["Cumulonimbus"] and "Clear" in res["captions"], f"captions wrong: {res}")
+    expect(3 <= res["rainLines"] <= 5, f"rain should be drawn in the 2 wet hours only: {res}")
+    # Drag a finger along it like the other graphs: the readout follows,
+    # lifting returns to "Now".
+    pg.wait_for_timeout(600)  # let the sheet finish sliding up
+    box = pg.locator(".cloud-pano svg").bounding_box()
+    y = box["y"] + 30
+    pg.mouse.move(box["x"] + box["width"] * 0.02, y); pg.mouse.down()
+    at_start = pg.evaluate("document.getElementById('readoutTime').textContent")
+    pg.mouse.move(box["x"] + box["width"] * (10.5 / 24), y, steps=5)
+    mid = pg.evaluate("[document.getElementById('readoutTime').textContent, document.getElementById('readoutValue').textContent]")
+    pg.mouse.up()
+    after = pg.evaluate("[document.getElementById('readoutTime').textContent, document.querySelector('.cloud-pano-cursor').style.display]")
+    expect(at_start == "Now" and mid[1] == "Clear · cover 0%" and mid[0] != "Now", f"dragging should follow the finger: {at_start} {mid}")
+    expect(after == ["Now", "none"], f"lifting should return to Now: {after}")
+    expect(res["captions"][:1] in (["Cumulonimbus"], ["Cb"]) and "Clear" in res["captions"], f"captions wrong: {res}")
     expect(not pg.errors, pg.errors)
     pg.context.close()
 

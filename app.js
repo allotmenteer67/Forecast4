@@ -6401,16 +6401,18 @@ function aviationTafTypeAt(whenMs) {
 }
 
 // The expanded Cloud view (Dec 2026): one continuous panorama of the
-// sky, a fixed width per hour, swiped sideways like the app's other
-// hourly views. The sky shades from day blue into a soft slate at night
-// (not near-black), warmer at dawn and dusk; clouds run on from hour to
-// hour (a stratus spell is one band, showery cumulus a run of heaps with
-// rain under the wet hours) and every layer is drawn at its own height.
-// Spell names sit underneath as captions; a one-hour change is just a
-// change in the clouds, never a squeezed box. Touch anywhere for that
-// hour in the readout bar. Drawn only from numbers, never from text the
-// app was given.
-const CLOUD_PANO_PX = 22;   // width of one hour
+// sky across the whole 24 or 48 hours, fitted to the screen width like
+// the app's other hourly graphs, and read the same way — drag a finger
+// along it and the readout shows that hour; lift and it returns to
+// "Now". The sky shades from day blue into a soft slate at night (not
+// near-black), warmer at dawn and dusk; clouds run on from hour to hour
+// and every layer is drawn at its own height. Clouds are placed at fixed
+// spacings along the strip (not one per hour), so they keep their shape
+// whether an hour is 13 px wide (24 h) or 7 px (48 h). Spell names sit
+// underneath as captions. Drawn only from numbers, never from text the
+// app was given. The explanation lives behind the (i) button, keeping
+// this sheet as uncluttered as the others.
+const CLOUD_PANO_W = 320;      // drawing width (scaled to the screen)
 const CLOUD_PANO_SKY_H = 78;
 function cloudPanoramaHours(hourTimes, count) {
   const h = state.hourly;
@@ -6449,104 +6451,98 @@ function cloudRuns(hours, keyFn) {
 }
 
 function cloudPanoramaSvg(hours) {
-  const PX = CLOUD_PANO_PX, SKY = CLOUD_PANO_SKY_H, n = hours.length, W = n * PX;
+  const n = hours.length, W = CLOUD_PANO_W, SKY = CLOUD_PANO_SKY_H, PX = W / n;
   const DAY = "#dbe8f7", NIGHT = "#5a6a8c", DAWN = "#ead8c6";
+  const x = idx => idx * PX;
+  const hourAt = px => hours[Math.max(0, Math.min(n - 1, Math.floor(px / PX)))];
+  // Positions every `step` px along the strip, each with the hour under it.
+  const slots = (step, offset = step / 2) => {
+    const out = [];
+    for (let px = offset; px < W; px += step) out.push({ px, hr: hourAt(px), k: out.length });
+    return out;
+  };
   let defs = `<linearGradient id="cloud-pano-sky" x1="0" x2="1" y1="0" y2="0">`;
   hours.forEach((hr, idx) => {
-    const off = ((idx + 0.5) / n).toFixed(4);
     const prev = hours[idx - 1];
     if (prev && prev.night !== hr.night) defs += `<stop offset="${(idx / n).toFixed(4)}" stop-color="${DAWN}"/>`;
-    defs += `<stop offset="${off}" stop-color="${hr.night ? NIGHT : DAY}"/>`;
+    defs += `<stop offset="${((idx + 0.5) / n).toFixed(4)}" stop-color="${hr.night ? NIGHT : DAY}"/>`;
   });
   defs += `</linearGradient>`;
-  let s = `<defs>${defs}</defs><rect width="${W}" height="${SKY}" fill="url(#cloud-pano-sky)"/>`;
-  const x = idx => idx * PX;
+  let s = `<defs>${defs}</defs><rect width="${W}" height="${SKY}" rx="8" fill="url(#cloud-pano-sky)"/>`;
   const col = night => night
     ? { hi: "#aeb8cc", mid: "#8793ab", st: "#7a859c", stDark: "#66708a", cu: "#8a95ad", cuWet: "#7a859c", edge: "#9aa5bb", rain: "#a9c0dc", flash: "#f2c35a", fog: "#9aa4b8", cb: "#6e7890", cbBase: "#545d72" }
     : { hi: "#b4bec8", mid: "#aab4be", st: "#9aa4ad", stDark: "#7b858e", cu: "#ffffff", cuWet: "#b9c2ca", edge: "#c3ccd5", rain: "#6f8fb3", flash: "#e8a83c", fog: "#c9d1d8", cb: "#8c97a2", cbBase: "#4d5761" };
+  const band = (from, to, y, h, fill, op = 1) =>
+    `<rect x="${(x(from) - 3).toFixed(1)}" y="${y}" width="${(x(to) - x(from) + 6).toFixed(1)}" height="${h}" rx="${h / 2}" fill="${fill}" opacity="${op}"/>`;
 
-  // Moon: one per stretch of night that isn't hidden by thick low cloud
+  // Moon: one per stretch of night (2 h+) not hidden by thick low cloud
   // or a mid-level veil.
   cloudRuns(hours, hr => hr.night && !(hr.types.lowType && hr.low >= 70) && hr.types.midType !== "As" && hr.types.lowType !== "Cb" && hr.types.lowType !== "Fog")
-    .filter(r => r.key && r.to - r.from >= 2)
+    .filter(r => r.key && r.to - r.from >= 2 && x(r.to) - x(r.from) >= 16)
     .forEach(r => { const cx = x((r.from + r.to) / 2); s += `<path d="M${cx.toFixed(1)} 9a9 9 0 1 0 8 13 7 7 0 0 1-8-13z" fill="#f1ead0"/>`; });
 
-  // High layer.
-  cloudRuns(hours, hr => hr.types.highType === "Cs" ? `Cs${hr.night}` : null).filter(r => r.key).forEach(r => {
-    const c = col(r.key.endsWith("true"));
-    s += `<rect x="${x(r.from) - 4}" y="6" width="${x(r.to) - x(r.from) + 8}" height="12" rx="6" fill="${c.hi}" opacity="0.55"/>`;
-  });
-  hours.forEach((hr, idx) => {
+  // High layer: cirrostratus veil as a band, cirrus as streaks.
+  cloudRuns(hours, hr => hr.types.highType === "Cs" ? `Cs${hr.night}` : null).filter(r => r.key)
+    .forEach(r => { s += band(r.from, r.to, 6, 12, col(r.key.endsWith("true")).hi, 0.55); });
+  slots(30).forEach(({ px, hr, k }) => {
     if (hr.types.highType !== "Ci") return;
-    const c = col(hr.night);
     const op = Math.min(0.95, 0.35 + hr.high / 100).toFixed(2);
-    const y = 12 + (idx % 2) * 5;
-    s += `<path d="M${x(idx) - 4} ${y} q${PX * 0.6} -5 ${PX * 1.2} 2" fill="none" stroke="${c.hi}" stroke-width="1.8" stroke-linecap="round" opacity="${op}"/>`;
+    s += `<path d="M${(px - 13).toFixed(1)} ${12 + (k % 2) * 5} q13 -5 26 2" fill="none" stroke="${col(hr.night).hi}" stroke-width="1.8" stroke-linecap="round" opacity="${op}"/>`;
   });
-  // Mid layer.
-  cloudRuns(hours, hr => hr.types.midType === "As" ? `As${hr.night}` : null).filter(r => r.key).forEach(r => {
-    const c = col(r.key.endsWith("true"));
-    s += `<rect x="${x(r.from) - 4}" y="22" width="${x(r.to) - x(r.from) + 8}" height="12" rx="6" fill="${c.mid}" opacity="0.75"/>`;
+  // Mid layer: altostratus as a band, altocumulus as small puffs.
+  cloudRuns(hours, hr => hr.types.midType === "As" ? `As${hr.night}` : null).filter(r => r.key)
+    .forEach(r => { s += band(r.from, r.to, 22, 12, col(r.key.endsWith("true")).mid, 0.75); });
+  slots(16).forEach(({ px, hr, k }) => {
+    if (hr.types.midType !== "Ac" || (hr.mid <= 50 && k % 2)) return;
+    s += `<ellipse cx="${px.toFixed(1)}" cy="${27 + (k % 2) * 2}" rx="6.5" ry="3.4" fill="${col(hr.night).mid}" opacity="${(0.45 + hr.mid / 150).toFixed(2)}"/>`;
   });
-  hours.forEach((hr, idx) => {
-    if (hr.types.midType !== "Ac") return;
-    const c = col(hr.night);
-    const op = (0.45 + hr.mid / 150).toFixed(2);
-    const puffs = hr.mid > 50 ? [0.25, 0.75] : [0.5];
-    puffs.forEach(f => { s += `<ellipse cx="${(x(idx) + f * PX).toFixed(1)}" cy="${27 + (idx % 2) * 2}" rx="7" ry="3.6" fill="${c.mid}" opacity="${op}"/>`; });
-  });
-  // Low layer: bands for stratus and fog, a lumpy row for
-  // stratocumulus, heaps for cumulus, an anvil for cumulonimbus.
-  cloudRuns(hours, hr => hr.types.lowType === "St" ? `St${hr.night}${hr.low >= 90}` : null).filter(r => r.key).forEach(r => {
-    const night = r.key.includes("true") && r.key.startsWith("Sttrue");
-    const c = col(night);
-    s += `<rect x="${x(r.from) - 5}" y="40" width="${x(r.to) - x(r.from) + 10}" height="22" rx="11" fill="${r.key.endsWith("true") ? c.stDark : c.st}"/>`;
+  // Low layer: stratus and fog as bands, stratocumulus as a lumpy row,
+  // cumulus as heaps, cumulonimbus as one anvil over its spell.
+  cloudRuns(hours, hr => hr.types.lowType === "St" ? `St|${hr.night}|${hr.low >= 90}` : null).filter(r => r.key).forEach(r => {
+    const [, night, dark] = r.key.split("|");
+    const c = col(night === "true");
+    s += band(r.from, r.to, 40, 22, dark === "true" ? c.stDark : c.st);
   });
   cloudRuns(hours, hr => hr.types.lowType === "Fog" ? `Fog${hr.night}` : null).filter(r => r.key).forEach(r => {
     const c = col(r.key.endsWith("true"));
-    const w = x(r.to) - x(r.from) + 8;
-    s += `<g fill="${c.fog}"><rect x="${x(r.from) - 4}" y="48" width="${w}" height="5" rx="2.5" opacity="0.6"/><rect x="${x(r.from)}" y="56" width="${w - 8}" height="5" rx="2.5" opacity="0.8"/><rect x="${x(r.from) - 4}" y="64" width="${w}" height="6" rx="3" opacity="0.9"/></g>`;
+    s += band(r.from, r.to, 48, 5, c.fog, 0.6) + band(r.from, r.to, 56, 5, c.fog, 0.8) + band(r.from, r.to, 64, 6, c.fog, 0.9);
   });
-  hours.forEach((hr, idx) => {
+  slots(13).forEach(({ px, hr, k }) => {
+    if (hr.types.lowType !== "Sc") return;
+    const c = col(hr.night), big = hr.low > 60;
+    s += `<ellipse cx="${px.toFixed(1)}" cy="${51 - (k % 2)}" rx="${big ? 9 : 7}" ry="${big ? 7 : 5.5}" fill="${big ? c.stDark : c.st}"/>`;
+  });
+  slots(24).forEach(({ px, hr }) => {
+    if (hr.types.lowType !== "Cu") return;
     const c = col(hr.night);
-    if (hr.types.lowType === "Sc") {
-      const k = hr.low > 60 ? 1 : 0.8;
-      s += `<ellipse cx="${(x(idx) + PX * 0.3).toFixed(1)}" cy="52" rx="${(PX * 0.55 * k).toFixed(1)}" ry="${(7 * k).toFixed(1)}" fill="${hr.low > 60 ? c.stDark : c.st}"/>`;
-      s += `<ellipse cx="${(x(idx) + PX * 0.8).toFixed(1)}" cy="50" rx="${(PX * 0.5 * k).toFixed(1)}" ry="${(6.5 * k).toFixed(1)}" fill="${hr.low > 60 ? c.stDark : c.st}"/>`;
-    } else if (hr.types.lowType === "Cu") {
-      const k = (0.75 + Math.min(1, hr.low / 100) * 0.45) * (hr.types.towering ? 1.35 : 1);
-      s += `<path transform="translate(${(x(idx) - 2).toFixed(1)} 60) scale(${k.toFixed(2)})" d="M0 0 H24 a6 6 0 0 0 -3 -11 a8 8 0 0 0 -14 -3 a6 6 0 0 0 -7 7 a5 5 0 0 0 0 7 z" fill="${hr.wet ? c.cuWet : c.cu}" stroke="${c.edge}" stroke-width="0.8"/>`;
-    }
+    const k = (0.75 + Math.min(1, hr.low / 100) * 0.45) * (hr.types.towering ? 1.35 : 1);
+    s += `<path transform="translate(${(px - 12 * k).toFixed(1)} 60) scale(${k.toFixed(2)})" d="M0 0 H24 a6 6 0 0 0 -3 -11 a8 8 0 0 0 -14 -3 a6 6 0 0 0 -7 7 a5 5 0 0 0 0 7 z" fill="${hr.wet ? c.cuWet : c.cu}" stroke="${c.edge}" stroke-width="0.8"/>`;
   });
   cloudRuns(hours, hr => hr.types.lowType === "Cb" ? `Cb${hr.night}` : null).filter(r => r.key).forEach(r => {
     const c = col(r.key.endsWith("true"));
     const cx = x((r.from + r.to) / 2);
-    const w = Math.max(2, r.to - r.from) * PX * 0.5 + 18; // half-width of the anvil
+    const w = Math.max(14, Math.min(60, (x(r.to) - x(r.from)) * 0.6 + 10)); // half-width of the anvil
     s += `<path d="M${cx - w} 9 Q${cx} 3 ${cx + w} 8 Q${cx + w * 0.55} 13 ${cx + w * 0.3} 14 L${cx + w * 0.25} 24 Q${cx + w * 0.5} 30 ${cx + w * 0.45} 40 Q${cx + w * 0.6} 48 ${cx + w * 0.5} 58 H${cx - w * 0.5} Q${cx - w * 0.65} 48 ${cx - w * 0.45} 40 Q${cx - w * 0.55} 30 ${cx - w * 0.2} 24 L${cx - w * 0.2} 14 Q${cx - w * 0.6} 13 ${cx - w} 9 z" fill="${c.cb}"/>`;
     s += `<rect x="${cx - w * 0.52}" y="56" width="${w * 1.04}" height="6" rx="3" fill="${c.cbBase}"/>`;
   });
-  // Rain or snow under wet hours, and lightning where thunder is forecast.
-  hours.forEach((hr, idx) => {
-    const c = col(hr.night);
+  // Rain or snow under wet hours; lightning where thunder is forecast.
+  slots(6).forEach(({ px, hr }) => {
+    if (!hr.wet) return;
     const top = hr.types.lowType ? 64 : hr.types.midType ? 38 : null;
-    if (hr.wet && top !== null) {
-      [0.25, 0.6, 0.9].forEach(f => {
-        const lx = x(idx) + f * PX;
-        s += hr.snowy
-          ? `<circle cx="${lx.toFixed(1)}" cy="${top + 5}" r="1.4" fill="#ffffff" stroke="${c.rain}" stroke-width="0.5"/>`
-          : `<line x1="${lx.toFixed(1)}" y1="${top}" x2="${(lx - 2).toFixed(1)}" y2="${top + 8}" stroke="${c.rain}" stroke-width="1.3" stroke-linecap="round"/>`;
-      });
-    }
-    if (hr.types.thunder && hr.types.lowType === "Cb" && idx % 2 === 0) {
-      const lx = x(idx) + PX * 0.5;
-      s += `<path d="M${lx} 62 L${lx - 4} 68 H${lx} L${lx - 3} 75" fill="none" stroke="${c.flash}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
-    }
+    if (top === null) return;
+    const c = col(hr.night);
+    s += hr.snowy
+      ? `<circle cx="${px.toFixed(1)}" cy="${top + 5}" r="1.3" fill="#ffffff" stroke="${c.rain}" stroke-width="0.5"/>`
+      : `<line x1="${px.toFixed(1)}" y1="${top}" x2="${(px - 2).toFixed(1)}" y2="${top + 8}" stroke="${c.rain}" stroke-width="1.2" stroke-linecap="round"/>`;
+  });
+  slots(26).forEach(({ px, hr }) => {
+    if (!(hr.types.thunder && hr.types.lowType === "Cb")) return;
+    s += `<path d="M${px.toFixed(1)} 62 l-4 6 h4 l-3 7" fill="none" stroke="${col(hr.night).flash}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
   });
 
   // Captions: spell names under the sky. A one-hour spell that isn't
-  // wet or thundery folds into its neighbour's caption.
-  // Captions are just the main cloud (plus showers/rain when wet); the
-  // second layer and the detail are in the readout when touched.
+  // wet or thundery folds into its neighbour's; captions shorten or drop
+  // rather than overlap (dragging along still gives every hour's detail).
   const caption = hr => {
     const t = hr.types;
     if (t.main === "Fog") return "Fog";
@@ -6555,71 +6551,138 @@ function cloudPanoramaSvg(hours) {
     if (hr.wet && t.main !== "Cb") name += (t.main === "Cu" ? (hr.snowy ? ", snow showers" : ", showers") : (hr.snowy ? ", snow" : ", rain"));
     return name.charAt(0).toUpperCase() + name.slice(1);
   };
-  const capRuns = cloudRuns(hours, caption);
   const merged = [];
-  capRuns.forEach(r => {
+  cloudRuns(hours, caption).forEach(r => {
     const hr = hours[r.from];
-    const minor = r.to - r.from === 1 && !hr.wet && !hr.types.thunder && merged.length;
-    if (minor) merged[merged.length - 1].to = r.to;
+    if (r.to - r.from === 1 && !hr.wet && !hr.types.thunder && merged.length) merged[merged.length - 1].to = r.to;
     else merged.push({ ...r });
   });
+  // Work out each caption's shown text, then merge neighbours that end
+  // up showing the same words (e.g. "Sc" and "Sc" once ", rain" is cut).
+  const fitLabel = (text, w) => {
+    const maxChars = Math.floor((w - 6) / 6.2);
+    if (text.length <= maxChars) return text;
+    // Too long: drop the ", showers" part, then fall back to the
+    // standard short form used on TAFs (Cb, Cu, St...), then nothing.
+    const short = text.split(",")[0];
+    const abbr = { Cumulonimbus: "Cb", Cumulus: "Cu", "Towering cumulus": "TCu", Stratus: "St", Stratocumulus: "Sc",
+      Altostratus: "As", Altocumulus: "Ac", Cirrus: "Ci", Cirrostratus: "Cs" }[short];
+    return short.length <= maxChars ? short : abbr && abbr.length <= Math.max(maxChars, 3) ? abbr : "";
+  };
+  const shown = [];
   merged.forEach(r => {
-    const w = x(r.to) - x(r.from);
-    let label = r.key;
-    // ~6.6 px per character at 11 px, with a little space each side so
-    // neighbouring captions never touch. Too narrow: no caption (touch
-    // still gives the detail).
-    const maxChars = Math.floor((w - 8) / 6.6);
-    if (label.length > maxChars) {
-      const short = label.split(",")[0];
-      label = short.length <= maxChars ? short : maxChars >= 5 ? short.slice(0, maxChars - 1) + "…" : "";
-    }
-    if (label) s += `<text x="${((x(r.from) + x(r.to)) / 2).toFixed(1)}" y="${SKY + 14}" font-size="11" text-anchor="middle" fill="#6b7d70">${label.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`;
-    if (r.from > 0) s += `<line x1="${x(r.from)}" x2="${x(r.from)}" y1="${SKY + 4}" y2="${SKY + 18}" stroke="#d3dbd5" stroke-width="1"/>`;
+    const label = fitLabel(r.key, x(r.to) - x(r.from));
+    const last = shown[shown.length - 1];
+    if (last && label && last.label === label) { last.to = r.to; last.label = fitLabel(last.key === r.key ? r.key : label, x(last.to) - x(last.from)); }
+    else shown.push({ ...r, label });
   });
-  // Hour marks every 3 hours, with the day's name at midnight.
+  shown.forEach(r => {
+    const label = r.label;
+    if (label) s += `<text x="${((x(r.from) + x(r.to)) / 2).toFixed(1)}" y="${SKY + 14}" font-size="10.5" text-anchor="middle" fill="#6b7d70">${label.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`;
+    if (r.from > 0) s += `<line x1="${x(r.from).toFixed(1)}" x2="${x(r.from).toFixed(1)}" y1="${SKY + 4}" y2="${SKY + 18}" stroke="#d3dbd5" stroke-width="1"/>`;
+  });
+  // Hour marks (every 3 h over 24 h, every 6 h over 48 h), day name at midnight.
+  const every = n > 30 ? 6 : 3;
   hours.forEach((hr, idx) => {
-    if (hr.date.getHours() % 3 !== 0) return;
-    const midnight = hr.date.getHours() === 0 && idx > 0;
-    const label = midnight ? hr.date.toLocaleDateString(undefined, { weekday: "short" }) : String(hr.date.getHours()).padStart(2, "0");
-    s += `<text x="${x(idx) + PX / 2}" y="${SKY + 32}" font-size="10" text-anchor="middle" fill="${midnight ? "#2f6f4f" : "#8a968d"}" font-weight="${midnight ? 600 : 400}">${label}</text>`;
-    if (midnight) s += `<line x1="${x(idx)}" x2="${x(idx)}" y1="0" y2="${SKY}" stroke="#ffffff" stroke-width="1" opacity="0.6" stroke-dasharray="3 3"/>`;
+    const hh = hr.date.getHours();
+    if (hh % every !== 0) return;
+    const midnight = hh === 0 && idx > 0;
+    const label = midnight ? hr.date.toLocaleDateString(undefined, { weekday: "short" }) : String(hh).padStart(2, "0");
+    const cx = Math.max(8, Math.min(W - 8, x(idx)));
+    s += `<text x="${cx.toFixed(1)}" y="${SKY + 32}" font-size="10" text-anchor="middle" fill="${midnight ? "#2f6f4f" : "#8a968d"}" font-weight="${midnight ? 600 : 400}">${label}</text>`;
+    if (midnight) s += `<line x1="${x(idx).toFixed(1)}" x2="${x(idx).toFixed(1)}" y1="0" y2="${SKY}" stroke="#ffffff" stroke-width="1" opacity="0.6" stroke-dasharray="3 3"/>`;
   });
-  s += `<line class="cloud-pano-cursor" x1="${PX / 2}" x2="${PX / 2}" y1="0" y2="${SKY}" stroke="#2f6f4f" stroke-width="1.5"/>`;
-  return { svg: `<svg class="cloud-pano-svg" viewBox="0 0 ${W} ${SKY + 40}" width="${W}" height="${SKY + 40}" role="img" aria-label="Cloud for the next ${n} hours">${s}</svg>`, width: W };
+  s += `<line class="cloud-pano-cursor" x1="0" x2="0" y1="0" y2="${SKY}" stroke="#2f6f4f" stroke-width="1.5" style="display:none"/>`;
+  return `<svg class="cloud-pano-svg" viewBox="0 0 ${W} ${SKY + 40}" width="100%" role="img" aria-label="Cloud for the next ${n} hours">${s}</svg>`;
 }
 
 function renderCloudSkyGrid(hourTimes, count) {
   const hours = cloudPanoramaHours(hourTimes, count);
   const wrap = document.createElement("div");
-  wrap.className = "graph-wrap";
-  const scroller = document.createElement("div");
-  scroller.className = "cloud-pano";
-  const { svg } = cloudPanoramaSvg(hours);
-  scroller.innerHTML = svg;
-  wrap.appendChild(scroller);
-  const svgEl = scroller.querySelector("svg");
-  const cursor = scroller.querySelector(".cloud-pano-cursor");
-  const select = idx => {
+  wrap.className = "graph-wrap cloud-pano";
+  wrap.innerHTML = cloudPanoramaSvg(hours);
+  const svg = wrap.querySelector("svg");
+  const cursor = wrap.querySelector(".cloud-pano-cursor");
+  const PX = CLOUD_PANO_W / Math.max(1, hours.length);
+  const defaultReadout = { time: "Now", value: hours[0]?.text ?? "–" };
+  const showAt = idx => {
     const hr = hours[idx];
     if (!hr) return;
-    const cx = idx * CLOUD_PANO_PX + CLOUD_PANO_PX / 2;
+    const cx = idx * PX + PX / 2;
     cursor.setAttribute("x1", cx); cursor.setAttribute("x2", cx);
+    cursor.style.display = "";
     readoutTime.textContent = idx === 0 ? "Now" : sheetClockLabel(hr.iso);
     readoutValue.textContent = hr.text;
-    wrap.dataset.selected = String(idx);
   };
-  const idxFromEvent = e => {
-    const r = svgEl.getBoundingClientRect();
-    return Math.max(0, Math.min(hours.length - 1, Math.floor((e.clientX - r.left) / CLOUD_PANO_PX)));
+  const reset = () => {
+    cursor.style.display = "none";
+    readoutTime.textContent = defaultReadout.time;
+    readoutValue.textContent = defaultReadout.value;
   };
-  // A tap picks an hour; sideways swipes still scroll the strip.
-  let downX = null;
-  svgEl.addEventListener("pointerdown", e => { downX = e.clientX; });
-  svgEl.addEventListener("pointerup", e => { if (downX !== null && Math.abs(e.clientX - downX) < 8) select(idxFromEvent(e)); downX = null; });
-  svgEl.addEventListener("click", e => { if (downX === null) select(idxFromEvent(e)); });
-  wrap.cloudSelect = select; // for tests
-  if (hours.length) select(0);
+  wrap.cloudSelect = showAt; // for tests
+  wrap.cloudReset = reset;
+  reset();
+  // Same feel as every other hourly graph: press and drag anywhere on the
+  // sheet below the readout, the readout follows the finger, lifting
+  // returns to "Now". Same clean-up as attachSheetScrubber.
+  if (activeSheetScrubCleanup) activeSheetScrubCleanup();
+  requestAnimationFrame(() => {
+    const sheetEl = svg.closest(".sheet") || svg;
+    const bodyEl = svg.closest("#sheetBody") || sheetEl;
+    let dragging = false;
+    const idxAt = clientX => {
+      const r = svg.getBoundingClientRect();
+      return Math.max(0, Math.min(hours.length - 1, Math.floor(((clientX - r.left) / r.width) * hours.length)));
+    };
+    const onDown = e => {
+      if (!svg.isConnected) { cleanup(); return; }
+      if (e.target.closest && e.target.closest("button, a, input, select, textarea, label")) return;
+      if (e.clientY < svg.getBoundingClientRect().top) return;
+      dragging = true;
+      try { sheetEl.setPointerCapture(e.pointerId); } catch { /* fine without it */ }
+      showAt(idxAt(e.clientX));
+    };
+    const onMove = e => { if (dragging) showAt(idxAt(e.clientX)); };
+    const onEnd = () => { if (!dragging) return; dragging = false; reset(); };
+    const endEvents = ["pointerup", "pointercancel", "lostpointercapture"];
+    sheetEl.addEventListener("pointerdown", onDown);
+    sheetEl.addEventListener("pointermove", onMove);
+    endEvents.forEach(evt => sheetEl.addEventListener(evt, onEnd));
+    sheetEl.style.touchAction = "pan-y";
+    const observer = new MutationObserver(() => { if (!svg.isConnected) cleanup(); });
+    observer.observe(bodyEl, { childList: true, subtree: true });
+    function cleanup() {
+      sheetEl.removeEventListener("pointerdown", onDown);
+      sheetEl.removeEventListener("pointermove", onMove);
+      endEvents.forEach(evt => sheetEl.removeEventListener(evt, onEnd));
+      sheetEl.style.touchAction = "";
+      observer.disconnect();
+      if (activeSheetScrubCleanup === cleanup) activeSheetScrubCleanup = null;
+    }
+    activeSheetScrubCleanup = cleanup;
+  });
+  // The explanation, tucked behind a small (i) button at the bottom.
+  const info = document.createElement("div");
+  info.className = "cloud-info";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "cloud-info-button";
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", "About this view");
+  btn.textContent = "i";
+  const text = document.createElement("p");
+  text.className = "cloud-info-text";
+  text.hidden = true;
+  const used = state.hourly.aviationUsed || [];
+  text.textContent = "The sky in layers: high cloud at the top, mid in the middle, low at the bottom. Drag along it for any hour's cloud and total cover. " +
+    "The cloud type is Cloude's best guess from the forecasts, not a report." +
+    (used.length ? ` Low and mid cloud corrected using airfield reports from ${used.map(a => `${a.name} (${Math.round(a.km)} km)`).join(", ")}.` : "");
+  btn.addEventListener("click", () => {
+    text.hidden = !text.hidden;
+    btn.setAttribute("aria-expanded", String(!text.hidden));
+  });
+  info.append(btn, text);
+  wrap.appendChild(info);
   return wrap;
 }
 
@@ -6997,10 +7060,7 @@ function openHourlySheet(conditionName) {
       }
 
       sheetFootnote.textContent = conditionName === "cloud"
-        ? "The sky in layers: high cloud at the top, mid in the middle, low at the bottom. Swipe along and touch any hour for its cloud and total cover. The cloud type is Cloude's best guess from the forecasts, not a report." +
-          ((state.hourly.aviationUsed || []).length
-            ? ` Low and mid cloud corrected using airfield reports from ${state.hourly.aviationUsed.map(a => `${a.name} (${Math.round(a.km)} km)`).join(", ")}.`
-            : "")
+        ? "" // explanation is behind the (i) button (renderCloudSkyGrid)
         : conditionName === "sunshine"
         ? "Low and mid cloud shown as shading, high cloud as faint streaks — a full sun means clear skies. Night hours show a moon instead."
         : conditionName === "rain"

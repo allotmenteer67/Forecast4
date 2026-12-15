@@ -653,7 +653,10 @@
 // Bumped to v180: the expanded Cloud view is one continuous, swipeable
 // sky panorama with a softer night; readout "Stratus · cover 96%" with a
 // second layer named when there's 40%+ of it (15 Dec 2026).
-const SHELL_CACHE_NAME = "cloude-shell-v180";
+// Bumped to v181: cloud panorama fitted to the screen and read by
+// dragging, like the other hourly graphs; explanation behind an (i)
+// button (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v181";
 const SHELL_FILES = [
   "index.html",
   "solar.html",
