@@ -3632,3 +3632,20 @@ footer {
 }
 .cloud-info-button[aria-expanded="true"] { background: #e7efe9; }
 .cloud-info-text { align-self: stretch; margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #6b7d70; }
+
+/* Dec 2026: on iPhone/iPad a press-and-drag along a graph was being
+   taken as "select this text", popping up the copy/paste menu and the
+   magnifier. Nothing on the graph sheets needs selecting, so selection
+   and the long-press menu are switched off there — for every graph
+   (cloud, rain, tide, fishing...), not just the cloud panorama. The
+   longer explanation text stays selectable. */
+.sheet {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.sheet .sheet-footnote,
+.sheet .cloud-info-text {
+  -webkit-user-select: text;
+  user-select: text;
+}

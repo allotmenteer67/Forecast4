@@ -656,7 +656,9 @@
 // Bumped to v181: cloud panorama fitted to the screen and read by
 // dragging, like the other hourly graphs; explanation behind an (i)
 // button (15 Dec 2026).
-const SHELL_CACHE_NAME = "cloude-shell-v181";
+// Bumped to v182: no text selection / copy menu when dragging along the
+// graph sheets on iOS (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v182";
 const SHELL_FILES = [
   "index.html",
   "solar.html",
