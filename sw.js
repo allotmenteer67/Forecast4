@@ -647,7 +647,10 @@
 // pictures day and night, likely cloud type and total cover.
 // Bumped to v178: cloud pictures draw rain/snow only where the blended
 // rain view has some (15 Dec 2026).
-const SHELL_CACHE_NAME = "cloude-shell-v178";
+// Bumped to v179: airfield cloud corrections (15 Dec 2026) — low and mid
+// cloud corrected from nearby, similar airfields' METARs; TAF CB/TCU as
+// a second opinion on cloud type.
+const SHELL_CACHE_NAME = "cloude-shell-v179";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

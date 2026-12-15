@@ -315,6 +315,9 @@ async function fetchWeatherLocation(location, topForecasters) {
     showers: (metofficeData.hourly.showers || []).slice(from),
     weatherCode: (metofficeData.hourly.weather_code || []).slice(from),
     cape: (metofficeData.hourly.cape || []).slice(from),
+    // Height of the place above sea level (Open-Meteo's 90 m terrain
+    // model), for the app's airfield cloud corrections.
+    elevation: Number.isFinite(metofficeData.elevation) ? metofficeData.elevation : null,
     dailyByDate,
     sources,
     sourcesFetched: Object.keys(perSource),

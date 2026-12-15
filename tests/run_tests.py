@@ -1314,6 +1314,55 @@ def cloud_view_layers_and_likely_type(browser):
     expect(not pg.errors, pg.errors)
     pg.context.close()
 
+@check
+def aviation_cloud_corrections(browser):
+    # Dec 2026: airfield METAR lessons carried to a place, weighted by
+    # distance, similar height and coast. Zoy (5 m, Levels): Yeovilton
+    # (21 m, ~23 km) counts; Bristol (190 m on the Mendip edge, ~31 km)
+    # must barely count even though it says the opposite.
+    pg = new_page(browser)
+    pg.goto(f"{BASE}/index.html"); pg.wait_for_timeout(1500)
+    res = pg.evaluate("""(() => {
+      const cell = (n, mean) => [n, n * mean];
+      const learn = mean => ({ low: { day: [0,1,2,3].map(() => cell(100, mean)), night: [0,1,2,3].map(() => cell(100, mean)) },
+                               mid: { day: [0,1,2,3].map(() => [0, 0]), night: [0,1,2,3].map(() => [0, 0]) }, updatedAt: Date.now() });
+      const now = Date.now();
+      aviationData = { stations: {
+        EGDY: { icao: 'EGDY', name: 'Yeovilton', lat: 51.006, lon: -2.643, elevM: 21, coastal: false, learn: learn(40), taf: [{ from: now - 3600e3, to: now + 6 * 3600e3, type: 'CB' }],
+                latest: { obsTime: now - 30 * 60e3, low: 100, mid: null, fcLow: 40, fcMid: 10 } },
+        EGGD: { icao: 'EGGD', name: 'Bristol', lat: 51.383, lon: -2.719, elevM: 190, coastal: false, learn: learn(-40), taf: [] },
+        EGTE: { icao: 'EGTE', name: 'Exeter', lat: 50.734, lon: -3.414, elevM: 31, coastal: false, learn: learn(-40), taf: [] }
+      } };
+      aviationCoastline = null;
+      state.lat = 51.13; state.lon = -2.91;
+      const t0 = new Date(); t0.setMinutes(0, 0, 0); const pad = n => String(n).padStart(2, '0');
+      const times = Array.from({ length: 24 }, (_, h) => { const d = new Date(t0.getTime() + h * 3600e3); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`; });
+      Object.assign(state.hourly, { times, elevation: 5, skyLowRaw: times.map(() => 40), skyMidRaw: times.map(() => 10), sunriseByDate: {}, sunsetByDate: {} });
+      const picks = aviationStationsFor(51.13, -2.91, 5).map(p => [p.station.icao, +p.weight.toFixed(3)]);
+      applyAviationCloudCorrection();
+      const lowNow = state.hourly.skyLow[0], low3 = state.hourly.skyLow[3], low12 = state.hourly.skyLow[12];
+      const used = state.hourly.aviationUsed.map(a => a.name);
+      // Same place but on a hill at Bristol's height: Bristol now counts.
+      state.hourly.elevation = 190;
+      const picksHigh = aviationStationsFor(51.13, -2.91, 190).map(p => p.station.icao);
+      state.hourly.elevation = 5;
+      const tafNow = aviationTafTypeAt(now), tafLater = aviationTafTypeAt(now + 8 * 3600e3);
+      return { picks, lowNow, low3, low12, used, picksHigh, tafNow, tafLater };
+    })()""")
+    picks = dict(res["picks"])
+    expect("EGDY" in picks and picks.get("EGGD", 0) < 0.05 and "EGTE" not in picks, f"airfield choice wrong: {res['picks']}")
+    # slow only (hour 12): 40 + (w*40*100/140)/0.5 with w~0.26 -> ~55
+    expect(50 < res["low12"] < 60, f"slow correction wrong: {res}")
+    expect(res["lowNow"] > res["low3"] > res["low12"], f"fast correction should fade: {res}")
+    expect(res["used"] == ["Yeovilton"], f"footnote airfields wrong: {res}")
+    expect("EGGD" in res["picksHigh"], f"a hill place should use Bristol: {res}")
+    expect(res["tafNow"] == "CB" and res["tafLater"] is None, f"TAF lookup wrong: {res}")
+    # No corrections file at all: cloud stays exactly as forecast.
+    raw = pg.evaluate("""(() => { aviationData = null; applyAviationCloudCorrection(); return [state.hourly.skyLow[0], state.hourly.aviationUsed.length]; })()""")
+    expect(raw == [40, 0], f"without corrections cloud must be unchanged: {raw}")
+    expect(not pg.errors, pg.errors)
+    pg.context.close()
+
 def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     serve()

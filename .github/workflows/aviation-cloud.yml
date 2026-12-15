@@ -1,0 +1,51 @@
+name: Aviation cloud
+
+# Hourly: airfield METARs and TAFs (aviationweather.gov, free, no key),
+# plus the forecasters' cloud at each airfield every 6 hours (one
+# Open-Meteo request for all of them), folded into running corrections
+# in data/aviation/cloud-corrections.json. See scripts/aviation-cloud.mjs
+# and DECISIONS.md "Aviation cloud".
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 * * * *"
+
+concurrency:
+  group: aviation-cloud
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Collect airfield cloud reports
+        run: node scripts/aviation-cloud.mjs
+
+      - name: Commit updated corrections
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/aviation/cloud-corrections.json
+          if git diff --staged --quiet; then
+            echo "No change to commit."
+            exit 0
+          fi
+          git commit -m "Aviation cloud $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase --autostash origin main && git push && exit 0
+            echo "Push attempt $attempt failed, retrying shortly..."
+            sleep $((attempt * 5))
+          done
+          exit 1

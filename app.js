@@ -2490,6 +2490,7 @@ function applyHourlyBlend(perSource, sharedTimes, metofficeExtras) {
   state.hourly.showers = metofficeExtras.showers || [];
   state.hourly.weatherCode = metofficeExtras.weatherCode || [];
   state.hourly.cape = metofficeExtras.cape || [];
+  state.hourly.elevation = metofficeExtras.elevation ?? null;
   state.hourly.sunriseByDate = {};
   state.hourly.sunsetByDate = {};
   state.hourly.uvMaxByDate = {};
@@ -2569,6 +2570,17 @@ function applyHourlyBlend(perSource, sharedTimes, metofficeExtras) {
   state.hourly.skyLow = withFallback(state.hourly.cloudLowBlend, state.hourly.cloudCoverLow);
   state.hourly.skyMid = withFallback(state.hourly.cloudMidBlend, state.hourly.cloudCoverMid);
   state.hourly.skyHigh = withFallback(state.hourly.cloudHighBlend, state.hourly.cloudCoverHigh);
+  // Airfield cloud corrections (see applyAviationCloudCorrection): keep
+  // the raw blends, then correct from them — straight away if the
+  // corrections are already loaded, otherwise once they arrive.
+  state.hourly.skyLowRaw = state.hourly.skyLow.slice();
+  state.hourly.skyMidRaw = state.hourly.skyMid.slice();
+  if (aviationData) applyAviationCloudCorrection();
+  else loadAviationCorrections().then(data => {
+    if (!data || !state.hourly.skyLowRaw) return;
+    applyAviationCloudCorrection();
+    if (state.hourly.status === "ready" && typeof renderHeadline === "function") renderHeadline();
+  });
   // Kept per source, not blended hour by hour: sunshine is counted as
   // hours per source first, then corrected and medianed (liveSunshineHours).
   state.hourly.sunDniBySource = Object.fromEntries(
@@ -2906,6 +2918,7 @@ async function fetchHourlyForecast(lat, lon, force = false) {
         showers: precached.showers,
         weatherCode: precached.weatherCode,
         cape: precached.cape,
+        elevation: Number.isFinite(precached.elevation) ? precached.elevation : null,
         dailyByDate: precached.dailyByDate
       });
       return;
@@ -2988,6 +3001,7 @@ async function fetchHourlyForecast(lat, lon, force = false) {
       showers: (metofficeData.hourly.showers || []).slice(from),
       weatherCode: (metofficeData.hourly.weather_code || []).slice(from),
       cape: (metofficeData.hourly.cape || []).slice(from),
+      elevation: Number.isFinite(metofficeData.elevation) ? metofficeData.elevation : null,
       dailyByDate: Object.fromEntries(metofficeData.daily.time.map((date, i) => [date, {
         sunrise: metofficeData.daily.sunrise[i],
         sunset: metofficeData.daily.sunset[i],
@@ -6253,7 +6267,9 @@ function cloudSkySvg({ low, mid, high, types, night, wet = false, snowy = false 
     if (wet) svg += fallLines([[24, 49, 22, 57], [30, 49, 28, 57], [36, 49, 34, 57], [48, 49, 46, 57]]);
     if (thunder) svg += `<path d="M42 47 L38 53 H42 L39 59" fill="none" stroke="${c.flash}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
   } else if (lowType === "Cu") {
-    const heaps = low > 60 ? [[6, 46, 1], [30, 44, 1.1], [54, 46, 1]] : low > 35 ? [[10, 46, 1], [42, 44, 1.1]] : [[26, 45, 1.1]];
+    const tall = types.towering ? 1.35 : 1;
+    const heaps = (low > 60 ? [[6, 46, 1], [30, 44, 1.1], [54, 46, 1]] : low > 35 ? [[10, 46, 1], [42, 44, 1.1]] : [[26, 45, 1.1]])
+      .map(([x, y, k]) => [x, y, k * tall]);
     const fill = showery ? (night ? "#4e5a70" : "#b9c2ca") : c.cu;
     svg += heaps.map(([x, y, k]) =>
       `<path transform="translate(${x} ${y}) scale(${k}) translate(0 -46)" d="M0 46 H24 a6 6 0 0 0 -3 -11 a8 8 0 0 0 -14 -3 a6 6 0 0 0 -7 7 a5 5 0 0 0 0 7 z" fill="${fill}" stroke="${c.cuEdge}" stroke-width="0.8"/>`
@@ -6284,8 +6300,159 @@ function cloudReadoutText(types, total, wet = false, snowy = false) {
   if (!types.main || total < 10) return `Clear · cloud ${Math.round(total)}%`;
   let name = CLOUD_TYPE_NAMES[types.main];
   if (types.main === "Cb" && types.thunder) name += ", thunder possible";
-  else if (types.main === "Cu" && wet) name += snowy ? ", snow showers" : ", showers";
+  if (types.main === "Cu" && types.towering) name = "towering cumulus";
+  if (types.main === "Cu" && wet) name += snowy ? ", snow showers" : ", showers";
   return `Likely ${name} · cloud ${Math.round(total)}%`;
+}
+
+// ---- Airfield cloud corrections (Dec 2026) ----
+// A GitHub job (scripts/aviation-cloud.mjs) compares the forecasters'
+// cloud with real METAR reports at UK airfields and keeps running
+// totals of how wrong they are there, in heights above sea level. Here
+// those lessons are carried to the place being viewed — but only from
+// airfields that are like it:
+//  - near: within 40 km, nearer counts for more;
+//  - similar height: an airfield 100 m higher counts for about a third
+//    as much, 200 m higher about a seventh (Bristol, ~190 m on the
+//    Mendip edge, barely affects Zoy on the Levels; Yeovilton, ~20 m on
+//    flat open country, counts for a lot);
+//  - same side of the coast: coastal and inland airfields don't swap.
+// Two corrections, both only for low and mid cloud (high cloud isn't
+// reported well enough to learn from):
+//  - slow: the models' learned habit for that amount of forecast cloud,
+//    day or night, once there are enough comparisons;
+//  - fast: if the latest report (under 2 h old) shows the forecast is
+//    off right now, the next hours are nudged the same way, fading to
+//    nothing over 6 hours.
+// TAFs give a second opinion on cloud type only: CB or thunder in a
+// nearby airfield's TAF turns "likely cumulus" into cumulonimbus, TCU
+// into towering cumulus. They never invent cloud the models don't have.
+const AVIATION_FILE = "data/aviation/cloud-corrections.json";
+const AVIATION_MAX_KM = 40;
+const AVIATION_TAF_KM = 30;
+const AVIATION_ELEV_SCALE_M = 100;
+const AVIATION_COAST_KM = 8;
+const AVIATION_MIN_SAMPLES = 10;
+const AVIATION_SHRINK = 40;
+const AVIATION_NOWCAST_HOURS = 6;
+const AVIATION_NOWCAST_MAX_AGE_MS = 2 * 3600 * 1000;
+let aviationData = null;
+let aviationLoad = null;
+let aviationCoastline = null;
+
+function loadAviationCorrections() {
+  if (!aviationLoad) {
+    aviationLoad = (async () => {
+      try {
+        const res = await fetchWithTimeout(AVIATION_FILE, {}, 10000);
+        if (res.ok) aviationData = await res.json();
+      } catch { /* no corrections this time — cloud stays as forecast */ }
+      try {
+        if (aviationData && !aviationCoastline) {
+          const res = await fetchWithTimeout("data/coastline-50m.json", {}, 15000);
+          if (res.ok) aviationCoastline = await res.json();
+        }
+      } catch { /* coast unknown: coastal matching just counts for less */ }
+      return aviationData;
+    })();
+  }
+  return aviationLoad;
+}
+
+function aviationDistanceKm(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(a));
+}
+
+// The airfields that count for a place, each with its weight (0-1).
+function aviationStationsFor(lat, lon, elevM) {
+  if (!aviationData?.stations || !Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+  let placeCoastal = null;
+  if (aviationCoastline && typeof distanceToCoastKm === "function") {
+    const km = distanceToCoastKm(aviationCoastline, lat, lon, 30);
+    placeCoastal = km !== null && km <= AVIATION_COAST_KM;
+  }
+  return Object.values(aviationData.stations)
+    .filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lon))
+    .map(s => {
+      const km = aviationDistanceKm(lat, lon, s.lat, s.lon);
+      if (km > AVIATION_MAX_KM) return null;
+      const wDist = 1 - km / AVIATION_MAX_KM;
+      const wElev = Number.isFinite(elevM) && Number.isFinite(s.elevM)
+        ? Math.exp(-Math.abs(elevM - s.elevM) / AVIATION_ELEV_SCALE_M) : 0.5;
+      const wCoast = placeCoastal === null ? 0.7 : (placeCoastal === !!s.coastal ? 1 : 0.4);
+      return { station: s, km, weight: wDist * wElev * wCoast };
+    })
+    .filter(x => x && x.weight >= 0.05)
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 4);
+}
+
+function aviationBucket(pct) { return pct < 25 ? 0 : pct < 50 ? 1 : pct < 75 ? 2 : 3; }
+
+// The learned (observed - forecast) for this amount of forecast cloud,
+// shrunk towards 0 while there are few comparisons; 0 below 10.
+function aviationOffset(station, band, isDay, forecastPct) {
+  const cell = station.learn?.[band]?.[isDay ? "day" : "night"]?.[aviationBucket(forecastPct)];
+  if (!cell || !(cell[0] >= AVIATION_MIN_SAMPLES)) return 0;
+  return (cell[1] / cell[0]) * (cell[0] / (cell[0] + AVIATION_SHRINK));
+}
+
+// Rewrites state.hourly.skyLow / skyMid from their raw blends with the
+// airfield corrections (or leaves them raw when none apply).
+function applyAviationCloudCorrection() {
+  const h = state.hourly;
+  if (!h.skyLowRaw) return;
+  h.skyLow = h.skyLowRaw.slice();
+  h.skyMid = h.skyMidRaw.slice();
+  h.aviationUsed = [];
+  const picks = aviationStationsFor(state.lat, state.lon, h.elevation);
+  if (!picks.length) return;
+  const totalW = picks.reduce((a, p) => a + p.weight, 0);
+  const norm = Math.max(totalW, 0.5); // little weight in total -> only part of a correction
+  const now = Date.now();
+  let used = false;
+  ["low", "mid"].forEach(band => {
+    const key = band === "low" ? "skyLow" : "skyMid";
+    const raw = band === "low" ? h.skyLowRaw : h.skyMidRaw;
+    raw.forEach((f, i) => {
+      if (f === null || f === undefined) return;
+      const when = new Date(h.times[i]);
+      const isDay = isDaytime(when);
+      let slow = 0, nudge = 0;
+      picks.forEach(({ station, weight }) => {
+        const off = aviationOffset(station, band, isDay, f);
+        if (off) used = true;
+        slow += weight * off;
+        const L = station.latest;
+        const obs = L?.[band], fcThen = band === "low" ? L?.fcLow : L?.fcMid;
+        if (L && obs !== null && obs !== undefined && fcThen !== null && fcThen !== undefined && now - L.obsTime <= AVIATION_NOWCAST_MAX_AGE_MS) {
+          const obsIsDay = isDaytime(new Date(L.obsTime));
+          const expected = Math.max(0, Math.min(100, fcThen + aviationOffset(station, band, obsIsDay, fcThen)));
+          const hoursAhead = (when.getTime() - L.obsTime) / 3600000;
+          const fade = hoursAhead <= 0 ? 1 : Math.max(0, 1 - hoursAhead / AVIATION_NOWCAST_HOURS);
+          if (fade > 0) { nudge += weight * (obs - expected) * fade; used = true; }
+        }
+      });
+      h[key][i] = Math.max(0, Math.min(100, f + (slow + nudge) / norm));
+    });
+  });
+  if (used) h.aviationUsed = picks.filter(p => p.weight >= 0.15).map(p => ({ name: p.station.name || p.station.icao, km: p.km }));
+}
+
+// "CB" / "TCU" / null: a nearby, similar airfield's TAF for this time.
+function aviationTafTypeAt(whenMs) {
+  const picks = aviationStationsFor(state.lat, state.lon, state.hourly.elevation)
+    .filter(p => p.km <= AVIATION_TAF_KM && p.weight >= 0.2);
+  let found = null;
+  picks.forEach(({ station }) => (station.taf || []).forEach(t => {
+    if (whenMs >= t.from && whenMs < t.to) {
+      if (t.type === "CB") found = "CB";
+      else if (!found) found = "TCU";
+    }
+  }));
+  return found;
 }
 
 function renderCloudSkyGrid(hourTimes, count) {
@@ -6309,6 +6476,11 @@ function renderCloudSkyGrid(hourTimes, count) {
       weatherCode: h.weatherCode?.[i], showers: h.showers?.[i], cape: h.cape?.[i],
       daytime: !night
     });
+    if (types.lowType === "Cu") {
+      const taf = aviationTafTypeAt(date.getTime());
+      if (taf === "CB") { types.lowType = "Cb"; if (types.main === "Cu") types.main = "Cb"; }
+      else if (taf === "TCU") types.towering = true;
+    }
     const total = cloudTotalFrom(low, mid, high);
     // Wet if the blended rain view (rain only) or the snow figure has
     // anything in the hours this picture stands for.
@@ -6725,7 +6897,10 @@ function openHourlySheet(conditionName) {
       }
 
       sheetFootnote.textContent = conditionName === "cloud"
-        ? "Each picture shows the sky in layers: high cloud at the top, mid in the middle, low at the bottom. Touch one for the likely cloud type and total cover. The type is Cloude's best guess from the forecasts, not a reported observation."
+        ? "Each picture shows the sky in layers: high cloud at the top, mid in the middle, low at the bottom. Touch one for the likely cloud type and total cover. The type is Cloude's best guess from the forecasts, not a reported observation." +
+          ((state.hourly.aviationUsed || []).length
+            ? ` Low and mid cloud corrected using airfield reports from ${state.hourly.aviationUsed.map(a => `${a.name} (${Math.round(a.km)} km)`).join(", ")}.`
+            : "")
         : conditionName === "sunshine"
         ? "Low and mid cloud shown as shading, high cloud as faint streaks — a full sun means clear skies. Night hours show a moon instead."
         : conditionName === "rain"
