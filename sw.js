@@ -660,7 +660,9 @@
 // graph sheets on iOS (15 Dec 2026).
 // Bumped to v183: no text selection / copy menu on the Callout and coast
 // map pages either (15 Dec 2026).
-const SHELL_CACHE_NAME = "cloude-shell-v183";
+// Bumped to v184: coast map's "In 1 h 40" and clock time separated, the
+// clock time red by day / white at night (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v184";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

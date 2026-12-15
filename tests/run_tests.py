@@ -300,6 +300,15 @@ def coast_dry_ground_and_open_way_off_follow_slider(browser):
     pg.evaluate("(()=>{const s=$('coastSlider'); s.value=36; s.dispatchEvent(new Event('input'))})()"); pg.wait_for_timeout(900)
     later = pg.inner_text("#coastPinCard")
     expect("Dry ground at" in later, f"card didn't follow the slider: {later!r}")
+    # Dec 2026: "In 1 h 40" and the clock time are separate, the clock in
+    # red (white at night).
+    ah = pg.evaluate("""(() => { const c = document.querySelector('#coastAhead .ahead-clock');
+      const day = c && getComputedStyle(c).color; document.documentElement.classList.add('night');
+      const night = c && getComputedStyle(c).color; document.documentElement.classList.remove('night');
+      return { text: document.getElementById('coastAhead').childNodes[0].textContent, clock: c && c.textContent, day, night }; })()""")
+    expect(ah["text"].startswith("In ") and "·" not in ah["text"] and ah["clock"] and ":" in ah["clock"], f"ahead/clock not separated: {ah}")
+    expect(ah["day"] == "rgb(255, 90, 79)" and ah["night"] == "rgb(255, 255, 255)", f"clock colours wrong: {ah}")
+    pg.locator(".info-bar").screenshot(path=str(OUT / "coast_ahead_clock.png"))
     expect("cut by then" not in later or "all cut" in later, "showing a cut way off while an open one exists")
     stored = pg.evaluate("JSON.parse(localStorage.getItem('cloude-callout:spot')).shore")
     expect(stored and stored["distM"] < 250, "Callout copy should keep the now figures")

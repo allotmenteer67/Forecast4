@@ -828,11 +828,21 @@ function updateTimeLabel() {
   // 07:30" when the slider is ahead (tap it to come back to now). The
   // Time / Now / "Now · 05:10" row under the map was dropped (10 Nov):
   // it said "Now" three times over and the phone shows the time anyway.
-  const ahead = coast.offsetMin === 0 ? "Now" : `In ${span} · ${clockTime(t)}`;
+  // Dec 2026 (brother-in-law's feedback): the "in" span and the clock
+  // time are two separate pieces with a gap, and the clock time stands
+  // out — red by day, white in night mode (red would vanish under the
+  // night filter, white becomes its brightest red).
+  const ahead = coast.offsetMin === 0 ? "Now" : `In ${span}`;
   // Big clock time on the map itself (so it's in any screenshot), and a
   // short version next to the slider.
   $("coastClock").textContent = clockTime(t);
   $("coastAhead").textContent = ahead;
+  if (coast.offsetMin !== 0) {
+    const at = document.createElement("span");
+    at.className = "ahead-clock";
+    at.textContent = clockTime(t);
+    $("coastAhead").appendChild(at);
+  }
   $("coastAhead").classList.toggle("future", coast.offsetMin !== 0);
   renderWind();
   const lv = levelsForSlider();
