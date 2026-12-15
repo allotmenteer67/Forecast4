@@ -255,6 +255,14 @@
       background: rgba(20,22,26,0.94); border-radius: 12px; padding: 14px;
     }
     footer { font-size: 11px; color: #888780; text-align: center; padding: 4px 10px 6px; line-height: 1.4; }
+    /* Dec 2026: no text selection or iOS copy/paste menu while
+       pressing and dragging (sliders, graphs, the map). */
+    body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea { -webkit-user-select: text; user-select: text; }
   </style>
   <script>
     // iOS ignores "no zoom" in the viewport tag, so stop its pinch and

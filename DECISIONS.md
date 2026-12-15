@@ -277,6 +277,7 @@ at night, sometimes with poor signal.
 ## Cloud view panorama (15 Dec 2026, v180) — replaces the v177 grid
 - (v181) Fitted to the screen width for the whole 24 or 48 hours, like the other hourly graphs, and read the same way: press and drag anywhere along it, the readout follows; lift and it returns to "Now". No sideways scrolling. Clouds are placed at fixed spacings so they keep their shape at any hour width.
 - (v181) No explanatory text on the sheet (none of the other graphs have any, except the rain total). The explanation, including which airfields corrected the cloud, is behind a small (i) button at the bottom.
+- (v183) Same on the Callout screen and coast map pages (whole page; typing boxes still work). Travel shares the main styling so its sheet was already covered.
 - (v182) Text selection and the iOS long-press copy menu are switched off on all graph sheets, so dragging along a graph never selects text. The footnote and the (i) explanation stay selectable.
 - (v181) Captions that don't fit drop ", showers", then use the TAF short form (Cb, Cu, TCu, St, Sc, As, Ac, Ci, Cs), then disappear; neighbours showing the same words merge.
 - The expanded Cloud view is ONE continuous panorama of the sky, 22 px per hour, swiped sideways like the other hourly views (24 h about one phone width, 48 h about three swipes). The grid of separate pictures was too much to scan on a phone, and separate boxes looked too sectional.

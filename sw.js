@@ -658,7 +658,9 @@
 // button (15 Dec 2026).
 // Bumped to v182: no text selection / copy menu when dragging along the
 // graph sheets on iOS (15 Dec 2026).
-const SHELL_CACHE_NAME = "cloude-shell-v182";
+// Bumped to v183: no text selection / copy menu on the Callout and coast
+// map pages either (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v183";
 const SHELL_FILES = [
   "index.html",
   "solar.html",

@@ -252,6 +252,14 @@
     .detail-table td.hot { color: #f09595; font-weight: 600; }
     .detail-table tr.tide-ev td { color: #85b7eb; font-weight: 600; }
     .foot { font-size: 12px; color: #888780; text-align: center; margin-top: 10px; line-height: 1.45; }
+    /* Dec 2026: no text selection or iOS copy/paste menu while
+       pressing and dragging (sliders, graphs, the map). */
+    body {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea { -webkit-user-select: text; user-select: text; }
   </style>
   <script>
     // iOS ignores "no zoom" in the viewport tag, so stop its pinch and
