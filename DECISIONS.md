@@ -274,6 +274,12 @@ at night, sometimes with poor signal.
 - Older dormant files aviation.js, aviation-proxy-worker.js and scripts/collect-aviation.mjs are not used by any of this (never loaded or run).
 - Checks: tests/aviation-cloud.test.mjs (collector logic) and aviation_cloud_corrections in tests/run_tests.py (app side). aviationweather.gov wasn't reachable from Claude's workspace, so the collector was built from the documented/observed JSON format and is first proven by its first GitHub runs.
 
+## Cloud view panorama (15 Dec 2026, v180) — replaces the v177 grid
+- The expanded Cloud view is ONE continuous panorama of the sky, 22 px per hour, swiped sideways like the other hourly views (24 h about one phone width, 48 h about three swipes). The grid of separate pictures was too much to scan on a phone, and separate boxes looked too sectional.
+- Sky shades from day blue into a soft slate at night (#5a6a8c, not near-black), with a warm tint at dawn and dusk. Clouds run on from hour to hour: stratus, altostratus, cirrostratus and fog as continuous bands; stratocumulus as a lumpy row; cumulus as heaps (taller for towering cumulus); cumulonimbus as one anvil over its spell, with lightning only where thunder is forecast; rain or snow under wet hours only (same blended rain as the rain view). One crescent moon per clear-ish night stretch.
+- Captions under the sky name each spell (just the cloud, plus showers/rain when wet). A one-hour spell that isn't wet or thundery folds into its neighbour's caption; captions shorten or drop rather than overlap. Hour marks every 3 h, day name at midnight.
+- Touch anywhere: a line marks the hour and the readout gives e.g. "Stratus · cover 96%", "Cumulus, showers · cover 70%", "Clear · cover 4%". No "Likely" (it's a forecast; the footnote says the type is a best guess). "Cover" is the total for all levels combined (random overlap). A second, different layer is named when it has 40%+, e.g. "Stratocumulus, cirrus above · cover 80%", because 100% thin cirrus and 100% thick stratus are very different skies.
+
 ## Cloud view (15 Dec 2026, v177)
 - Front-page Cloud box unchanged (the all-on-one-page front page is valued). Only the expanded view (tap the Cloud box) changed.
 - Expanded view: a grid of sky pictures (every 2 h over 24 h, every 3 h over 48 h, four to a row), drawn the same way day and night. No sun anywhere (Sunshine has its own sheet). Night: dark sky, clouds still drawn, a crescent moon that hides behind thick low cloud or altostratus. First picture of a new day carries the day name.

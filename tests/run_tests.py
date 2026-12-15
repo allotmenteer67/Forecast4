@@ -1242,32 +1242,31 @@ def snow_turns_rain_box_into_snow_box(browser):
 
 @check
 def cloud_view_layers_and_likely_type(browser):
-    # Dec 2026: the expanded Cloud view draws each hour's sky in layers,
-    # day and night, with no sun; touching a picture names the likely
-    # cloud type and a single total-cover figure. Front-page box unchanged.
+    # Dec 2026: the expanded Cloud view is one continuous panorama of the
+    # sky, layers drawn at their heights, day and night, no sun; touching
+    # an hour gives its cloud type (no "Likely"), any second layer worth
+    # naming, and one total "cover" figure. Rain is drawn only where the
+    # blended rain view has rain.
     pg = new_page(browser)
     pg.goto(f"{BASE}/index.html"); pg.wait_for_timeout(1500)
     t = pg.evaluate("""(() => {
       const L = x => likelyCloudTypes(Object.assign({ low: 0, mid: 0, high: 0, weatherCode: 0, showers: 0, cape: 0, daytime: true }, x)).main;
       return {
-        cb: L({ low: 70, weatherCode: 95, showers: 3 }),
-        cbCape: L({ low: 60, showers: 2, cape: 1500 }),
-        cu: L({ low: 40, showers: 0.6, weatherCode: 80 }),
-        cuFair: L({ low: 30, cape: 300 }),
-        cuNightIsSc: L({ low: 30, cape: 300, daytime: false }),
-        st: L({ low: 95, weatherCode: 53 }),
-        sc: L({ low: 60, weatherCode: 3 }),
-        fog: L({ low: 5, weatherCode: 45 }),
-        as: L({ mid: 85, weatherCode: 61 }),
-        ac: L({ mid: 40 }),
-        cs: L({ high: 90 }),
-        ci: L({ high: 40 }),
-        clear: L({ low: 5, mid: 5, high: 10 }),
-        total: Math.round(cloudTotalFrom(50, 50, 0))
+        cb: L({ low: 70, weatherCode: 95, showers: 3 }), cbCape: L({ low: 60, showers: 2, cape: 1500 }),
+        cu: L({ low: 40, showers: 0.6, weatherCode: 80 }), cuFair: L({ low: 30, cape: 300 }),
+        cuNightIsSc: L({ low: 30, cape: 300, daytime: false }), st: L({ low: 95, weatherCode: 53 }),
+        sc: L({ low: 60, weatherCode: 3 }), fog: L({ low: 5, weatherCode: 45 }), as: L({ mid: 85, weatherCode: 61 }),
+        ac: L({ mid: 40 }), cs: L({ high: 90 }), ci: L({ high: 40 }), clear: L({ low: 5, mid: 5, high: 10 }),
+        total: Math.round(cloudTotalFrom(50, 50, 0)),
+        txtTwo: cloudReadoutText(likelyCloudTypes({ low: 60, mid: 0, high: 50, daytime: true }), cloudTotalFrom(60, 0, 50), false, false, { low: 60, mid: 0, high: 50 }),
+        txtCs: cloudReadoutText(likelyCloudTypes({ low: 0, mid: 0, high: 100, daytime: true }), 100, false, false, { low: 0, mid: 0, high: 100 }),
+        txtSt: cloudReadoutText(likelyCloudTypes({ low: 100, mid: 0, high: 0, weatherCode: 53, daytime: true }), 100, true, false, { low: 100, mid: 0, high: 0 })
       };
     })()""")
-    expect(t == {"cb": "Cb", "cbCape": "Cb", "cu": "Cu", "cuFair": "Cu", "cuNightIsSc": "Sc", "st": "St", "sc": "Sc", "fog": "Fog",
+    expect({k: v for k, v in t.items() if not k.startswith("txt")} == {"cb": "Cb", "cbCape": "Cb", "cu": "Cu", "cuFair": "Cu", "cuNightIsSc": "Sc", "st": "St", "sc": "Sc", "fog": "Fog",
                  "as": "As", "ac": "Ac", "cs": "Cs", "ci": "Ci", "clear": None, "total": 75}, f"cloud types wrong: {t}")
+    expect(t["txtTwo"] == "Stratocumulus, cirrus above · cover 80%", f"two-layer text wrong: {t['txtTwo']}")
+    expect(t["txtCs"] == "Cirrostratus · cover 100%" and t["txtSt"] == "Stratus, rain · cover 100%", f"100% texts wrong: {t}")
     res = pg.evaluate("""(() => {
       localStorage.setItem('forecast-compare:hourRange', '24');
       const t0 = new Date(); t0.setHours(12, 0, 0, 0); const pad = n => String(n).padStart(2, '0');
@@ -1275,42 +1274,27 @@ def cloud_view_layers_and_likely_type(browser):
       Object.assign(state.hourly, { times, status: 'ready',
         skyLow: times.map((_, h) => h < 4 ? 80 : 0), skyMid: times.map(() => 0), skyHigh: times.map(() => 0),
         weatherCode: times.map((_, h) => h < 4 ? 95 : 0), showers: times.map((_, h) => h < 4 ? 3 : 0), cape: times.map(() => 0),
+        rainOnly: times.map((_, h) => h < 2 ? 2 : 0), snowDepth: times.map(() => 0),
         sunriseByDate: {}, sunsetByDate: {} });
       for (let d = 0; d < 2; d++) { const k = new Date(t0.getTime() + d * 864e5); const sr = new Date(k); sr.setHours(8, 0, 0, 0); const ss = new Date(k); ss.setHours(16, 0, 0, 0);
         state.hourly.sunriseByDate[isoDate(k)] = sr.toISOString(); state.hourly.sunsetByDate[isoDate(k)] = ss.toISOString(); }
       openHourlySheet('cloud');
-      const tiles = [...document.querySelectorAll('.cloud-tile')];
+      const pano = document.querySelector('.cloud-pano svg');
       const first = document.getElementById('readoutValue').textContent;
-      tiles[5].click();
-      return { n: tiles.length, first, readoutHidden: document.getElementById('sheetReadout').hidden,
-               later: document.getElementById('readoutValue').textContent,
-               sunDrawn: !!document.querySelector('.cloud-grid circle[fill="#e8a83c"]'),
-               nightTiles: tiles.filter(t => t.querySelector('rect[fill="#26324a"]')).length,
-               moons: tiles.filter(t => t.querySelector('path[fill="#e9e3c8"]')).length };
+      document.querySelector('.cloud-pano').parentElement.cloudSelect(10);
+      const later = document.getElementById('readoutValue').textContent;
+      const stops = [...pano.querySelectorAll('linearGradient stop')].map(s => s.getAttribute('stop-color'));
+      return { width: +pano.getAttribute('width'), first, later, readoutHidden: document.getElementById('sheetReadout').hidden,
+               sunDrawn: !!pano.querySelector('circle[fill="#e8a83c"]'), nightStops: stops.filter(c => c === '#5a6a8c').length,
+               moons: pano.querySelectorAll('path[fill="#f1ead0"]').length, rainLines: pano.querySelectorAll('line[stroke-linecap="round"]').length,
+               captions: [...pano.querySelectorAll('text[font-size="11"]')].map(t => t.textContent) };
     })()""")
-    expect(res["n"] == 12 and not res["readoutHidden"], f"cloud grid wrong: {res}")
-    expect(res["first"] == "Likely cumulonimbus, thunder possible · cloud 80%", f"first readout wrong: {res}")
-    expect(res["later"] == "Clear · cloud 0%", f"later readout wrong: {res}")
-    expect(not res["sunDrawn"] and res["nightTiles"] >= 7 and res["moons"] >= 7, f"day/night drawing wrong: {res}")
-    # Rain is drawn only where the blended rain view has rain: Met Office
-    # says showers in hours 0-3, but the blend is dry -> no rain lines and
-    # no "showers"; then the blend is wet in hours 0-1 -> lines appear.
-    wet = pg.evaluate("""(() => {
-      const H = state.hourly;
-      H.skyLow = H.times.map((_, h) => h < 4 ? 40 : 0); H.weatherCode = H.times.map((_, h) => h < 4 ? 80 : 0);
-      H.showers = H.times.map((_, h) => h < 4 ? 1 : 0); H.snowDepth = H.times.map(() => 0);
-      H.rainOnly = H.times.map(() => 0);
-      openHourlySheet('cloud');
-      const dryLines = document.querySelectorAll('.cloud-tile')[0].querySelectorAll('line').length;
-      const dryText = document.getElementById('readoutValue').textContent;
-      H.rainOnly = H.times.map((_, h) => h < 2 ? 0.6 : 0);
-      openHourlySheet('cloud');
-      const tiles = document.querySelectorAll('.cloud-tile');
-      return { dryLines, dryText, wetLines: tiles[0].querySelectorAll('line').length, wetText: document.getElementById('readoutValue').textContent,
-               secondTileLines: tiles[1].querySelectorAll('line').length };
-    })()""")
-    expect(wet["dryLines"] == 0 and wet["dryText"] == "Likely cumulus · cloud 40%", f"dry blend still drew rain: {wet}")
-    expect(wet["wetLines"] > 0 and wet["wetText"] == "Likely cumulus, showers · cloud 40%" and wet["secondTileLines"] == 0, f"wet blend wrong: {wet}")
+    expect(res["width"] == 24 * 22 and not res["readoutHidden"], f"panorama wrong: {res}")
+    expect(res["first"] == "Cumulonimbus, thunder possible · cover 80%", f"first readout wrong: {res}")
+    expect(res["later"] == "Clear · cover 0%", f"later readout wrong: {res}")
+    expect(not res["sunDrawn"] and res["nightStops"] >= 12 and res["moons"] >= 1, f"day/night drawing wrong: {res}")
+    expect(res["rainLines"] == 6, f"rain should be drawn in the 2 wet hours only: {res}")
+    expect(res["captions"][:1] == ["Cumulonimbus"] and "Clear" in res["captions"], f"captions wrong: {res}")
     expect(not pg.errors, pg.errors)
     pg.context.close()
 

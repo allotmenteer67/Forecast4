@@ -650,7 +650,10 @@
 // Bumped to v179: airfield cloud corrections (15 Dec 2026) — low and mid
 // cloud corrected from nearby, similar airfields' METARs; TAF CB/TCU as
 // a second opinion on cloud type.
-const SHELL_CACHE_NAME = "cloude-shell-v179";
+// Bumped to v180: the expanded Cloud view is one continuous, swipeable
+// sky panorama with a softer night; readout "Stratus · cover 96%" with a
+// second layer named when there's 40%+ of it (15 Dec 2026).
+const SHELL_CACHE_NAME = "cloude-shell-v180";
 const SHELL_FILES = [
   "index.html",
   "solar.html",
